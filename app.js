@@ -6007,6 +6007,41 @@ function releaseFocusTrap(overlay) {
 
 function clearGameSession() {
   try { sessionStorage.removeItem(GAME_RESUME_KEY); } catch (e) {}
+  try { localStorage.removeItem(GAME_RESUME_KEY); } catch (e) {}
+}
+
+/** Mistake rows saved with the round: id + choice, never the question body. */
+function slimWrongLog(log) {
+  return (log || []).map((item) => {
+    const id = item?.id || item?.q?.id;
+    if (!id) return null;
+    return { id, index: item.index, picked: item.picked ?? '' };
+  }).filter(Boolean);
+}
+
+function rehydrateWrongLog(entries, questions) {
+  const byId = new Map((questions || []).map((q) => [q.id, q]));
+  return (entries || []).map((item) => {
+    const id = item?.id || item?.q?.id;
+    const q = (item?.q && item.q.q) ? item.q : byId.get(id);
+    if (!q) return null;
+    return { q, index: item.index, picked: item.picked ?? '' };
+  }).filter(Boolean);
+}
+
+function readStoredGameSession() {
+  let raw = null;
+  try { raw = localStorage.getItem(GAME_RESUME_KEY); } catch (e) {}
+  if (!raw) {
+    try { raw = sessionStorage.getItem(GAME_RESUME_KEY); } catch (e) {}
+  }
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    clearGameSession();
+    return null;
+  }
 }
 
 function persistGameSession() {
@@ -6015,8 +6050,13 @@ function persistGameSession() {
     clearGameSession();
     return;
   }
+  const questionIds = state.questions.map((q) => q.id).filter(Boolean);
+  if (questionIds.length !== state.questions.length) {
+    clearGameSession();
+    return;
+  }
   try {
-    sessionStorage.setItem(GAME_RESUME_KEY, JSON.stringify({
+    localStorage.setItem(GAME_RESUME_KEY, JSON.stringify({
       at: Date.now(),
       book: state.book,
       level: state.level,
@@ -6030,26 +6070,22 @@ function persistGameSession() {
       wrong: state.wrong,
       total: state.total,
       trainingMode: !!trainingMode,
-      questionIds: state.questions.map((q) => q.id).filter(Boolean),
-      wrongLog: state.wrongLog || [],
+      questionIds,
+      wrongLog: slimWrongLog(state.wrongLog),
     }));
+    try { sessionStorage.removeItem(GAME_RESUME_KEY); } catch (e) {}
   } catch (e) {}
 }
 
 async function tryRestoreGameSession() {
-  let data;
-  try {
-    const raw = sessionStorage.getItem(GAME_RESUME_KEY);
-    if (!raw) return false;
-    data = JSON.parse(raw);
-  } catch (e) {
-    clearGameSession();
-    return false;
-  }
+  const data = readStoredGameSession();
+  if (!data) return false;
   if (LOGIN_LOCKED) {
     clearGameSession();
     return false;
   }
+  // Same one-hour window as before; the snapshot now lives in localStorage
+  // so closing the browser does not drop an in-progress round.
   if (!data?.questionIds?.length || Date.now() - (data.at || 0) > 3600000) {
     clearGameSession();
     return false;
@@ -6083,7 +6119,7 @@ async function tryRestoreGameSession() {
   state.correct = data.correct || 0;
   state.wrong = data.wrong || 0;
   state.total = data.total || qs.length;
-  state.wrongLog = data.wrongLog || [];
+  state.wrongLog = rehydrateWrongLog(data.wrongLog, qs);
   state.answered = false;
   trainingMode = !!data.trainingMode;
   document.getElementById('training-bar').style.display = trainingMode ? 'block' : 'none';
