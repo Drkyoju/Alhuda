@@ -6095,13 +6095,20 @@ async function tryRestoreGameSession() {
     return false;
   }
   try {
+    // The open round may use ids that arrive only after the background bank refresh.
+    await bankRefreshTail;
     await ensureBooksLoaded(QUESTION_BOOKS);
   } catch (e) {
     clearGameSession();
     if (typeof showToast === 'function') showToast('تعذّر استئناف الجولة — تحقق/ي من الاتصال', 'err');
     return false;
   }
-  const qs = resolveQuestionsByIds(data.questionIds);
+  let qs = resolveQuestionsByIds(data.questionIds);
+  if (qs.length !== data.questionIds.length) {
+    await refreshFullQuestionBank({ quiet: true });
+    await bankRefreshTail;
+    qs = resolveQuestionsByIds(data.questionIds);
+  }
   if (qs.length !== data.questionIds.length) {
     clearGameSession();
     if (typeof showToast === 'function') showToast('تعذّر استئناف الجولة — حمّل/ي الأسئلة مجدداً', 'err');
@@ -6399,6 +6406,14 @@ function seedQuestionsFromBundle() {
   return false;
 }
 
+let bankRefreshTail = Promise.resolve();
+
+function trackBankRefresh(work) {
+  const run = bankRefreshTail.then(work, work);
+  bankRefreshTail = run.then(() => {}, () => {});
+  return run;
+}
+
 async function refreshFullQuestionBank({ quiet = false } = {}) {
   if (LOGIN_LOCKED) return false;
   // Static bank already loaded — treat as complete; still try cloud refresh if available.
@@ -6407,8 +6422,9 @@ async function refreshFullQuestionBank({ quiet = false } = {}) {
     updateLoginQuestionHint();
     updateLevelCounts();
     // Optional background cloud refresh — never block login/play.
+    // The promise is tracked so resume can wait for the same bank the round used.
     if (navigator.onLine !== false && getDb()) {
-      void (async () => {
+      trackBankRefresh(async () => {
         try {
           if (!window.AlhudaPlatform?.loadQuestionsCached) return;
           const data = await Promise.race([
@@ -6428,7 +6444,7 @@ async function refreshFullQuestionBank({ quiet = false } = {}) {
         } catch (e) {
           console.warn('background bank refresh skipped', e?.message || e);
         }
-      })();
+      });
     }
     return true;
   }
