@@ -7710,22 +7710,37 @@ function getLbPeriodEnd(period) {
   return end;
 }
 
+/** Counted noun after «خلال»: 1 bare, 2 dual, 3–10 plural, 11+ singular. Digits are Arabic-Indic. */
+function arCountdownUnit(n, one, two, few, many) {
+  const v = Math.trunc(Number(n) || 0);
+  if (v <= 0) return '';
+  if (v === 1) return one;
+  if (v === 2) return two;
+  const digits = arabicNum(v);
+  if (v >= 3 && v <= 10) return `${digits} ${few}`;
+  return `${digits} ${many}`;
+}
+
+function joinCountdownParts(parts) {
+  return parts.filter(Boolean).join(' و ');
+}
+
 function formatLbCountdown(period) {
   const end = getLbPeriodEnd(period);
   const ms = Math.max(0, end - Date.now());
   const days = Math.floor(ms / 86400000);
   const hours = Math.floor((ms % 86400000) / 3600000);
   const mins = Math.floor((ms % 3600000) / 60000);
-  if (period === 'day') {
-    if (hours > 0) return `يتجدد لوحة اليوم خلال ${hours} ساعة و ${mins} دقيقة`;
-    return `يتجدد لوحة اليوم خلال ${mins} دقيقة`;
-  }
-  if (period === 'month') {
-    if (days > 0) return `يتجدد لوحة الشهر خلال ${days} يوم`;
-    return `يتجدد لوحة الشهر خلال ${hours} ساعة`;
-  }
-  if (days > 0) return `يتجدد لوحة الأسبوع خلال ${days} يوم و ${hours} ساعة`;
-  return `يتجدد لوحة الأسبوع خلال ${hours} ساعة و ${mins} دقيقة`;
+  const dayPart = arCountdownUnit(days, 'يوم', 'يومين', 'أيام', 'يومًا');
+  const hourPart = arCountdownUnit(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة');
+  const minPart = arCountdownUnit(mins, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+  let rest = '';
+  if (period === 'day') rest = joinCountdownParts([hourPart, minPart]);
+  else if (period === 'month') rest = dayPart || hourPart || minPart;
+  else rest = dayPart ? joinCountdownParts([dayPart, hourPart]) : joinCountdownParts([hourPart, minPart]);
+  const board = period === 'day' ? 'لوحة اليوم' : period === 'month' ? 'لوحة الشهر' : 'لوحة الأسبوع';
+  if (!rest) return `تتجدد ${board} الآن`;
+  return `تتجدد ${board} خلال ${rest}`;
 }
 
 function aggregateTotalPoints(scores) {
