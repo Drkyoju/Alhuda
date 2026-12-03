@@ -13,7 +13,7 @@ Cloudflare Workers removed — do not revive `archive/cloudflare/` deploy unless
 - Data: Supabase (`@supabase/supabase-js@2` from CDN). Anon key in `app.js`; RLS. No Supabase proxy on the server.
 - Runtime: `server.mjs` (CranL/Docker).
 - PWA: `manifest.json` + `service-worker.js` — keep `version.js` `cache`/`sw`/`app` in sync with SW `CACHE` and `index.html` `?v=` (use `npm run bump:version`).
-- TTS: **live Fish Audio only** («راوٍ عربي حكيم» / `FISH_VOICE_ID`). Quran ayahs = Hudhaify. Azure/ElevenLabs/Google lesson paths disabled.
+- TTS: **live Fish Audio only** («صوت عربي فصيح» / `7f6ed586aa064506b2d1a5ab0d071727`, model `s3-pro`). Quran ayahs = Hudhaify. Azure/ElevenLabs/Google lesson paths disabled.
 
 ## Layout
 - `index.html`, `styles.css`, `kids-ui.css`, `app.js`, `auth.js`, `platform.js`, `enhancements.js`
@@ -32,7 +32,7 @@ Cloudflare Workers removed — do not revive `archive/cloudflare/` deploy unless
 
 ### TTS
 Lesson speech goes through `/api/tts` → Fish (`FISH_API_KEY` + Hakim voice). Quran = Hudhaify only via `/api/quran-audio`.
-**Lemma clips:** `tts-lemma-clips/` — Whisper-verified Fish MP3s for stubborn lemmas (ذباب…، لا ضرر ولا ضرار). `/api/tts` serves them before live Fish when the bare key matches (`X-TTS-Provider: fish-lemma-clip`).
+**Lemma clips:** `tts-lemma-clips/` — Whisper-verified MP3s recorded with «راوٍ عربي حكيم» for stubborn lemmas (ذباب…، لا ضرر ولا ضرار). `/api/tts` serves them before live «صوت عربي فصيح» when the bare key matches (`X-TTS-Provider: fish-lemma-clip`).
 
 ### Auth
 - Prefer anonymous Supabase.

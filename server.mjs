@@ -16,6 +16,10 @@ import {
   prepareFishTtsText,
   synthesizeFishArabicSpeech,
   DEFAULT_FISH_VOICE_ID,
+  FISH_VOICE_NAME_AR,
+  FISH_VOICE_NAME_SLUG,
+  LEMMA_CLIP_VOICE_ID,
+  LEMMA_CLIP_VOICE_SLUG,
 } from './fish-audio-tts.js';
 import { resolveLemmaTtsClip } from './lemma-tts-clips.js';
 
@@ -210,7 +214,7 @@ app.get('/api/tts-status', (req, res) => {
     voiceLocked: true,
     quranReciter: 'hudhaify',
     voice: fishVoice || '(set FISH_VOICE_ID)',
-    voiceName: 'راوٍ عربي حكيم',
+    voiceName: FISH_VOICE_NAME_AR,
     voiceId: fishVoice || DEFAULT_FISH_VOICE_ID,
     allahPrep: 'fish-nfc-irab',
     errors: apiErrorCounters,
@@ -239,8 +243,8 @@ app.post('/api/tts', async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
     res.setHeader('X-TTS-Model', 'lemma-clip');
-    res.setHeader('X-TTS-Voice', resolveFishVoiceId(null, env));
-    res.setHeader('X-TTS-Voice-Name', 'raawi-arabi-hakim');
+    res.setHeader('X-TTS-Voice', LEMMA_CLIP_VOICE_ID);
+    res.setHeader('X-TTS-Voice-Name', LEMMA_CLIP_VOICE_SLUG);
     res.setHeader('X-TTS-Quality', 'hq');
     res.setHeader('X-TTS-Chars', String(text.length));
     // ASCII-only header value (HTTP forbids non-Latin1 in header fields)
@@ -268,7 +272,7 @@ app.post('/api/tts', async (req, res) => {
     res.setHeader('X-TTS-Provider', 'fish');
     res.setHeader('X-TTS-Model', resolveFishModel(env));
     res.setHeader('X-TTS-Voice', fishVoice);
-    res.setHeader('X-TTS-Voice-Name', 'raawi-arabi-hakim');
+    res.setHeader('X-TTS-Voice-Name', FISH_VOICE_NAME_SLUG);
     res.setHeader('X-TTS-Quality', 'hq');
     res.setHeader('X-TTS-Chars', String(text.length));
     res.setHeader('X-TTS-Allah', 'fish-nfc-irab');

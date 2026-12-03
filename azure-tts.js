@@ -248,7 +248,7 @@ function buildSsml(text, voice, rate = AZURE_SSML_RATE_QUESTION, { lexiconUri } 
 }
 
 export async function synthesizeAzureArabicSpeech(_text, _voiceShortName, _env, _opts = {}) {
-  throw new Error('Azure TTS disabled — lesson voice is Fish راوٍ عربي حكيم only; Quran uses Hudhaify');
+  throw new Error('Azure TTS disabled — lesson voice is Fish صوت عربي فصيح only; Quran uses Hudhaify');
 }
 
 export function azureSpeechConfigured(_env) {

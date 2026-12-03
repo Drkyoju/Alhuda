@@ -159,5 +159,5 @@ export function googleTtsConfigured(_env) {
 }
 
 export async function synthesizeGoogleArabicSpeech(_text, _voiceName, _env) {
-  throw new Error('Google TTS disabled — lesson voice is Fish راوٍ عربي حكيم only; Quran uses Hudhaify');
+  throw new Error('Google TTS disabled — lesson voice is Fish صوت عربي فصيح only; Quran uses Hudhaify');
 }

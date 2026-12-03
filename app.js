@@ -1742,12 +1742,12 @@ function toggleSound() {
   if (soundOn) playSound('correct');
 }
 
-/* ── Voice reading (Fish «راوٍ عربي حكيم»; Quran stays Hudhaify) ── */
-/** Locked Fish lesson voice — resolved from /api/tts-status (FISH_VOICE_ID / حكيم). */
-const TTS_FISH_HAKIM = 'aa9c8260269c411d9863ab1b1bfa3158';
-let TTS_VOICE = TTS_FISH_HAKIM;
-/** Bump: abort-aware TTS join + speakToken guard (fix wrong-question audio). */
-const TTS_CACHE_VER = 'v86';
+/* ── Voice reading (Fish «صوت عربي فصيح»; Quran stays Hudhaify) ── */
+/** Locked Fish lesson voice — «صوت عربي فصيح». Server ignores other ids. */
+const TTS_FISH_VOICE = '7f6ed586aa064506b2d1a5ab0d071727';
+let TTS_VOICE = TTS_FISH_VOICE;
+/** Bump when the lesson voice changes so IndexedDB does not replay the previous voice. */
+const TTS_CACHE_VER = 'v87';
 /**
  * Lesson Fish TTS only — mild gain + soft limiter (no HP/presence EQ).
  * Never applied to Quran Hudhaify.
@@ -1787,7 +1787,7 @@ function ensureTtsVoiceReady() {
       try {
         await refreshTtsProviderBadge();
       } catch { /* worker still has FISH_VOICE_ID */ }
-      if (!isFishVoiceIdClient(TTS_VOICE)) TTS_VOICE = TTS_FISH_HAKIM;
+      if (!isFishVoiceIdClient(TTS_VOICE)) TTS_VOICE = TTS_FISH_VOICE;
       return TTS_VOICE;
     })();
   }
@@ -1804,7 +1804,7 @@ if (typeof window !== 'undefined' && window.__alhudaBakedTtsOnly == null) {
   window.__alhudaBakedTtsOnly = false;
 }
 if (typeof window !== 'undefined' && window.__alhudaSkipBakedTts == null) {
-  // Default ON — live Fish «راوٍ عربي حكيم»; status endpoint can refine.
+  // Default ON — live Fish «صوت عربي فصيح»; status endpoint can refine.
   window.__alhudaSkipBakedTts = true;
 }
 const ttsPreloadedAudio = new Map(); // key -> HTMLAudioElement (decoded ahead of play)
@@ -2523,7 +2523,7 @@ function applyTtsStatusConfig(data) {
     window.__alhudaSkipBakedTts = true;
   }
   // Permanent lock — never accept another lesson voice from status/env.
-  TTS_VOICE = TTS_FISH_HAKIM;
+  TTS_VOICE = TTS_FISH_VOICE;
 }
 
 async function refreshTtsProviderBadge() {
@@ -2547,9 +2547,10 @@ async function refreshTtsProviderBadge() {
     const errStats = getTtsErrorStats();
     const serverFails = data.errors?.tts ? Object.values(data.errors.tts).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
     badge.hidden = false;
+    const voiceName = data.voiceName || 'صوت عربي فصيح';
     const providerLabel = data.provider === 'fish'
-      ? `TTS: Fish · راوٍ عربي حكيم · ${data.fishModel || 's2.1-pro'}`.trim()
-      : 'TTS: —';
+      ? `TTS: Fish · ${voiceName} · ${data.fishModel || 's3-pro'}`.trim()
+      : `TTS: — · ${voiceName}`;
     badge.textContent = providerLabel +
       (data.voice && data.voice !== '(set FISH_VOICE_ID)' ? ` · ${String(data.voice).slice(0, 8)}` : '') +
       ` · fails ${ttsSessionFailCount}/${errStats.fails}` +

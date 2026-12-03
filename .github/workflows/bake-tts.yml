@@ -1,6 +1,6 @@
 name: Bake missing TTS (Fish Audio)
 
-# DEPRECATED — live Fish «راوٍ عربي حكيم» only. Old tts-baked MP3s were removed.
+# DEPRECATED — live Fish «صوت عربي فصيح» only. Old tts-baked MP3s were removed.
 # Do not re-enable unless restoring offline baked mode intentionally.
 on:
   workflow_dispatch:
@@ -12,6 +12,6 @@ jobs:
       - name: Baked TTS disabled
         run: |
           echo "Baked TTS is disabled."
-          echo "Lesson speech = Fish Audio راوٍ عربي حكيم (aa9c8260269c411d9863ab1b1bfa3158)."
+          echo "Lesson speech = Fish Audio صوت عربي فصيح (7f6ed586aa064506b2d1a5ab0d071727), model s3-pro."
           echo "Quran ayahs = Hudhaify CDN only."
           exit 0

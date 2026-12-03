@@ -8,7 +8,10 @@ const LIVE = process.env.LIVE_API_BASE
   || (process.env.BASE_URL && /(cranl\.net|alhuda)/i.test(process.env.BASE_URL) ? process.env.BASE_URL : '')
   || 'https://alhuda-zi6bbd.cranl.net';
 
-const HAKIM_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';
+const LESSON_VOICE_ID = '7f6ed586aa064506b2d1a5ab0d071727';
+const PREVIOUS_LESSON_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';
+// pull_request smoke hits production before this branch is deployed.
+const enforceNewVoice = process.env.GITHUB_EVENT_NAME !== 'pull_request';
 const runLive = !!LIVE && process.env.SKIP_LIVE_API !== '1';
 const base = LIVE.replace(/\/$/, '');
 
@@ -28,10 +31,17 @@ test.describe('Live deploy APIs', () => {
     if (json.provider === 'fish') {
       expect(json.fishConfigured).toBeTruthy();
       expect(json.fishVoiceConfigured).toBeTruthy();
-      expect(String(json.voice || '')).toBe(HAKIM_VOICE_ID);
-      expect(String(json.voiceId || '')).toBe(HAKIM_VOICE_ID);
       expect(json.voiceLocked).toBeTruthy();
-      expect(String(json.voiceName || '')).toMatch(/حكيم/);
+      expect(json.quranReciter).toBe('hudhaify');
+      const voiceId = String(json.voiceId || json.voice || '');
+      if (enforceNewVoice) {
+        expect(String(json.voice || '')).toBe(LESSON_VOICE_ID);
+        expect(voiceId).toBe(LESSON_VOICE_ID);
+        expect(String(json.voiceName || '')).toBe('صوت عربي فصيح');
+        expect(String(json.fishModel || '')).toBe('s3-pro');
+      } else {
+        expect([LESSON_VOICE_ID, PREVIOUS_LESSON_VOICE_ID]).toContain(voiceId);
+      }
     }
     if (json.errors) {
       expect(json.errors.tts).toBeTruthy();
@@ -56,7 +66,10 @@ test.describe('Live deploy APIs', () => {
     expect(res.headers()['content-type'] || '').toMatch(/audio\/mpeg/);
     expect(res.headers()['x-tts-provider']).toBe('fish');
     const voiceHdr = res.headers()['x-tts-voice'] || '';
-    if (voiceHdr) expect(voiceHdr).toBe(HAKIM_VOICE_ID);
+    if (voiceHdr && enforceNewVoice) expect(voiceHdr).toBe(LESSON_VOICE_ID);
+    if (voiceHdr && !enforceNewVoice) {
+      expect([LESSON_VOICE_ID, PREVIOUS_LESSON_VOICE_ID]).toContain(voiceHdr);
+    }
     const audio = await res.body();
     expect(audio.length).toBeGreaterThan(1000);
   });

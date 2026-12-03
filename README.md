@@ -84,7 +84,7 @@ when the live CranL environment is available.
 | Frontend | Vanilla HTML/CSS/JS PWA (no bundler) |
 | Backend data | Supabase (Postgres + Auth + RLS) |
 | Host | CranL (`server.mjs` + Dockerfile) |
-| TTS | Live Fish «راوٍ عربي حكيم» (`FISH_API_KEY`) |
+| TTS | Live Fish «صوت عربي فصيح» (`FISH_API_KEY`, model `s3-pro`) |
 | Quran audio | Hudhaify via `/api/quran-audio` (in-memory cache) |
 
 ### Deploy
@@ -107,7 +107,7 @@ server and image-generation scripts because both use the Node dependency tree.
 |---|---|
 | `CRANL_API_KEY` / `CRANL_APP_ID` | Deploy to CranL |
 | `AUTH_NAME_PEPPER` | Legacy name-hash student creds (CranL env) |
-| `FISH_API_KEY` / `FISH_VOICE_ID` | Lesson TTS (CranL env) |
+| `FISH_API_KEY` | Lesson TTS (CranL env). Voice id is locked in `fish-audio-tts.js` |
 
 Set the auth pepper (legacy accounts):
 
@@ -119,7 +119,7 @@ printf '%s' 'alhuda-integrity-v2-name' | gh secret set AUTH_NAME_PEPPER
 
 ## Voice (TTS)
 
-- Lesson text: **Fish حكيم** via `POST /api/tts`.
+- Lesson text: **Fish «صوت عربي فصيح»** (`s3-pro`) via `POST /api/tts`.
 - Quran ayat: **Hudhaify** only (hybrid speech plan).
 - Optional bake scripts remain for offline MP3 experiments (`npm run bake:tts`).
 
