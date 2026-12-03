@@ -3,11 +3,20 @@
 import { fixAllahIrabInText } from './allah-irab.js';
 
 /**
- * PERMANENT lesson voice — «راوٍ عربي حكيم» only (sample set 19_fish_hakim_*).
+ * PERMANENT lesson voice — «صوت عربي فصيح» only.
  * No other Fish / Azure / ElevenLabs / Google voices are selectable.
+ * Quran ayahs stay Hudhaify.
  */
-export const DEFAULT_FISH_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';
-export const FISH_VOICE_NAME_AR = 'راوٍ عربي حكيم';
+export const DEFAULT_FISH_VOICE_ID = '7f6ed586aa064506b2d1a5ab0d071727';
+export const FISH_VOICE_NAME_AR = 'صوت عربي فصيح';
+/** Latin-1 slug for the X-TTS-Voice-Name header. */
+export const FISH_VOICE_NAME_SLUG = 'sawt-arabi-fasih';
+/**
+ * Lemma MP3s in tts-lemma-clips/ were recorded with «راوٍ عربي حكيم».
+ * They still override a few stubborn phrases; headers must name that voice.
+ */
+export const LEMMA_CLIP_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';
+export const LEMMA_CLIP_VOICE_SLUG = 'raawi-arabi-hakim';
 /**
  * Production Fish lesson model — Quran ayahs stay Hudhaify, not this engine.
  * Sent as the Fish `model` header. Fish treats an omitted or unknown name as

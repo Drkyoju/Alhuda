@@ -43,5 +43,5 @@ export function resolveElevenLabsModelId(_env) {
 }
 
 export async function synthesizeElevenLabsArabicSpeech(_text, _voiceId, _env) {
-  throw new Error('ElevenLabs disabled — lesson voice is Fish راوٍ عربي حكيم only; Quran uses Hudhaify');
+  throw new Error('ElevenLabs disabled — lesson voice is Fish صوت عربي فصيح only; Quran uses Hudhaify');
 }

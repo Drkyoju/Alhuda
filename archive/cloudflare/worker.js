@@ -9,7 +9,7 @@ import {
   DEFAULT_FISH_VOICE_ID,
 } from './fish-audio-tts.js';
 
-// Lesson /api/tts = Fish Audio «راوٍ عربي حكيم» ONLY + NFC/iʿrāb prepareFishTtsText.
+// Lesson /api/tts = Fish Audio «صوت عربي فصيح» ONLY + NFC/iʿrāb prepareFishTtsText.
 // Quran = Hudhaify ONLY. Azure / ElevenLabs / Google / other Fish voices are disabled.
 
 /** Lightweight in-isolate error counters (reset when isolate recycles). */
@@ -80,7 +80,7 @@ async function handleTtsStatus(request, env) {
     voiceLocked: true,
     quranReciter: 'hudhaify',
     voice: fishVoice || '(set FISH_VOICE_ID)',
-    voiceName: 'راوٍ عربي حكيم',
+    voiceName: 'صوت عربي فصيح',
     voiceId: fishVoice || DEFAULT_FISH_VOICE_ID,
     allahPrep: 'fish-nfc-irab',
     errors: apiErrorCounters,
@@ -313,7 +313,7 @@ async function handleTts(request, env) {
         'X-TTS-Provider': 'fish',
         'X-TTS-Model': resolveFishModel(env),
         'X-TTS-Voice': fishVoice,
-        'X-TTS-Voice-Name': 'raawi-arabi-hakim',
+        'X-TTS-Voice-Name': 'sawt-arabi-fasih',
         'X-TTS-Quality': 'hq',
         'X-TTS-Chars': String(text.length),
         'X-TTS-Allah': 'fish-nfc-irab',

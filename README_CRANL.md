@@ -15,13 +15,13 @@
 ## ما تم إنجازه
 
 1. **تكافؤ API:** `server.mjs` يغطي المسارات الحرجة:
-   - `POST /api/tts` (Fish «راوٍ عربي حكيم»)
+   - `POST /api/tts` (Fish «صوت عربي فصيح»، `s3-pro`)
    - `GET /api/tts-status` (`runtime: "cranl-node"`)
    - `GET /api/quran-audio` + `GET /api/quran-warm` (كاش في الذاكرة)
    - `POST /api/student-creds` (`AUTH_NAME_PEPPER`)
    - ملفات ثابتة + SPA + `service-worker.js`
 2. **أسرار CranL (في الواجهة، ليست في Git):**
-   - `FISH_API_KEY` · `FISH_VOICE_ID` (حكيم) · `AUTH_NAME_PEPPER`
+   - `FISH_API_KEY` · `AUTH_NAME_PEPPER` (صوت الدرس مقفول في `fish-audio-tts.js`: «صوت عربي فصيح»)
 3. **Supabase:** العميل يستخدم `SUPABASE_URL` + مفتاح anon داخل `app.js` (RLS).
 4. **CI:** `.github/workflows/deploy-cranl.yml` فقط للنشر. سير عمل Cloudflare مُعطّل ومؤرشف.
 5. **اختبارات:** `npm run test:api:cranl`
@@ -32,7 +32,7 @@
 |------|--------|
 | `/` | 200 |
 | `/version.js` | 200 |
-| `/api/tts-status` | `fishConfigured: true`, صوت حكيم |
+| `/api/tts-status` | `fishConfigured: true`, صوت «صوت عربي فصيح»، `fishModel: s3-pro` |
 | `/api/quran-audio?surah=1&ayah=1` | 200 audio/mpeg |
 
 ---
