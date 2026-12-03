@@ -42,11 +42,11 @@ const TIMER_SAND_BOTTOM_H = 22;
 const TIMER_SAND_TOP_Y = 12;
 const TIMER_SAND_BOTTOM_Y = 56;
 const LOGIN_LOCKED = false;
-/** Hearts/lives + early game-over disabled so players can listen through the full bank. */
+/** Hearts/lives + early game-over stay off so a missed answer does not end the round. */
 const HEARTS_ENABLED = false;
-/** Listen-through: no short rounds — play the whole current book/level selection. */
+/** Short rounds stay the default even with hearts off. A tier is not played all at once. */
 function isListenThroughMode() {
-  return !HEARTS_ENABLED;
+  return false;
 }
 const CHAPTER_ORDER = {
   tawheed: ['🕌 حق الله','🕌 حق الله على العباد','📖 لماذا خُلقنا','🌟 فضل التوحيد','✅ تحقيق التوحيد','⚠️ الخوف من الشرك','⚠️ الشرك','📿 الرقى والتمائم','📚 مسائل متنوعة'],
@@ -344,7 +344,9 @@ function getBookQuestionCounts(book) {
     easy: pools.easy.length,
     medium: pools.medium.length,
     hard: pools.hard.length,
-    all: pools.easy.length + pools.medium.length + pools.hard.length,
+    // «الكل» plays getOrderedPool(book, 'all') — the full book, including
+    // questions left outside the 80/100/120 tier caps.
+    all: getOrderedPool(book, 'all').length,
   };
 }
 
@@ -1038,12 +1040,13 @@ function updateLevelCounts() {
       el.textContent = left ? `(متبقي ${arabicNum(left)})` : '(مكتمل ✓)';
       el.title = `حلّيت ${arabicNum(solved)} من ${arabicNum(total)} في هذا المستوى`;
     } else if (level === 'all') {
-      const total = c[level] || 0;
+      const pool = getOrderedPool(state.book, 'all');
+      const total = pool.length;
       if (!total) {
         el.textContent = '(٠)';
         return;
       }
-      const poolIds = new Set(getOrderedPool(state.book, 'all').map((q) => q.id));
+      const poolIds = new Set(pool.map((q) => q.id));
       const solved = [...getSolvedIdSet(state.book)].filter((id) => poolIds.has(id)).length;
       const left = Math.max(0, total - solved);
       el.textContent = left ? `(متبقي ${arabicNum(left)})` : '(مكتمل ✓)';
@@ -6805,27 +6808,17 @@ async function doLogin() {
   }
 }
 
-/** Auto-login with saved / typed name — returns true if login started successfully to home. */
+/** Resume a previously saved full name. Never submit a prefix still being typed. */
 async function tryAutoLoginByName() {
   if (LOGIN_LOCKED || loginInProgress || state.user) return false;
   const input = document.getElementById('login-name');
-  const saved = getPrimaryName() || localStorage.getItem('savedName') || '';
+  const saved = (getPrimaryName() || localStorage.getItem('savedName') || '').trim();
   const typed = (input?.value || '').trim();
-  const name = typed || saved;
-  if (!name || name.length < 2) return false;
-  if (input && !typed) input.value = name;
+  if (!saved || saved.length < 2) return false;
+  if (typed && typed !== saved) return false;
+  if (input && !typed) input.value = saved;
   await doLogin();
   return !!state.user;
-}
-
-let loginNameDebounceTimer = null;
-function scheduleAutoLoginFromNameInput() {
-  if (LOGIN_LOCKED || loginInProgress || state.user) return;
-  clearTimeout(loginNameDebounceTimer);
-  loginNameDebounceTimer = setTimeout(() => {
-    const name = (document.getElementById('login-name')?.value || '').trim();
-    if (name.length >= 2) void doLogin();
-  }, 700);
 }
 
 async function switchLoginName() {
@@ -7602,23 +7595,42 @@ function invalidateLbCache() {
   lbCache = { day: null, week: null, month: null };
 }
 
+const LB_LOAD_FAIL = 'تعذّر تحميل النتائج';
+
 async function fetchLeaderboardRankings(period, forceRefresh) {
   const cached = lbCache[period];
   if (!forceRefresh && cached && Date.now() - cached.at < LB_CACHE_MS) {
-    return cached.ranked;
+    return { ok: true, ranked: cached.ranked, nameMap: cached.nameMap || {} };
   }
   const start = getLbPeriodStart(period);
-  const { data: scores, error } = await db.from('scores')
-    .select('user_id,score')
-    .gte('played_at', start.toISOString())
-    .limit(1000);
-  if (error) return cached?.ranked || [];
+  let scores = null;
+  let error = null;
+  try {
+    const res = await db.from('scores')
+      .select('user_id,score')
+      .gte('played_at', start.toISOString())
+      .limit(1000);
+    scores = res?.data;
+    error = res?.error || null;
+  } catch (e) {
+    error = e;
+  }
+  // A failed scores request must not look like an empty board.
+  if (error || !Array.isArray(scores)) {
+    return { ok: false, ranked: [], nameMap: {} };
+  }
   const ranked = aggregateTotalPoints(scores);
   const userIds = [...new Set(ranked.map(s => s.user_id).filter(Boolean))].slice(0, 120);
   const nameMap = await fetchNameMap(userIds);
   const withNames = ranked.map(r => ({ ...r, name: nameMap[r.user_id] || 'مجهول' }));
   lbCache[period] = { at: Date.now(), ranked: withNames, scores, nameMap };
-  return withNames;
+  return { ok: true, ranked: withNames, nameMap };
+}
+
+function setLeaderLine(el, text, failed) {
+  if (!el) return;
+  el.textContent = text;
+  el.dataset.state = failed ? 'error' : 'ok';
 }
 
 function getLbPeriodStart(period) {
@@ -7701,18 +7713,19 @@ async function updateTopLeaderPreview(forceRefresh) {
     if (monthEl) monthEl.textContent = 'جاري التحميل...';
   }
   try {
-    const [dayRank, weekRank, monthRank] = await Promise.all([
+    const emptyOk = { ok: true, ranked: [], nameMap: {} };
+    const [dayRes, weekRes, monthRes] = await Promise.all([
       fetchLeaderboardRankings('day', forceRefresh),
       fetchLeaderboardRankings('week', forceRefresh),
-      monthEl ? fetchLeaderboardRankings('month', forceRefresh) : Promise.resolve([]),
+      monthEl ? fetchLeaderboardRankings('month', forceRefresh) : Promise.resolve(emptyOk),
     ]);
-    dayEl.textContent = formatTopLeaderLine(dayRank[0]);
-    weekEl.textContent = formatTopLeaderLine(weekRank[0]);
-    if (monthEl) monthEl.textContent = formatTopLeaderLine(monthRank[0]);
+    setLeaderLine(dayEl, dayRes.ok ? formatTopLeaderLine(dayRes.ranked[0]) : LB_LOAD_FAIL, !dayRes.ok);
+    setLeaderLine(weekEl, weekRes.ok ? formatTopLeaderLine(weekRes.ranked[0]) : LB_LOAD_FAIL, !weekRes.ok);
+    if (monthEl) setLeaderLine(monthEl, monthRes.ok ? formatTopLeaderLine(monthRes.ranked[0]) : LB_LOAD_FAIL, !monthRes.ok);
   } catch (e) {
-    dayEl.textContent = 'تعذّر التحميل';
-    weekEl.textContent = 'تعذّر التحميل';
-    if (monthEl) monthEl.textContent = 'تعذّر التحميل';
+    setLeaderLine(dayEl, LB_LOAD_FAIL, true);
+    setLeaderLine(weekEl, LB_LOAD_FAIL, true);
+    if (monthEl) setLeaderLine(monthEl, LB_LOAD_FAIL, true);
   } finally {
     topLeaderLoading = false;
   }
@@ -7770,12 +7783,13 @@ async function loadLeaderboard(period, forceRefresh) {
 
   list.innerHTML = '<p style="text-align:center;color:var(--text-soft);padding:20px 0;">جاري التحميل...</p>';
 
-  const ranked = await fetchLeaderboardRankings(period, forceRefresh);
-  if (!ranked.length && !lbCache[period]) {
-    list.innerHTML = '<p style="text-align:center;color:var(--coral);padding:20px 0;">تعذّر تحميل اللوحة — تأكد/ي من الدخول بالاسم</p>';
+  const result = await fetchLeaderboardRankings(period, forceRefresh);
+  if (!result.ok) {
+    list.innerHTML = '<p style="text-align:center;color:var(--coral);padding:20px 0;">تعذّر تحميل اللوحة. حاول/ي لاحقاً.</p>';
     return;
   }
-  const nameMap = lbCache[period]?.nameMap || Object.fromEntries(ranked.map(r => [r.user_id, r.name]));
+  const ranked = result.ranked;
+  const nameMap = result.nameMap || lbCache[period]?.nameMap || {};
   renderLeaderboardList(ranked, nameMap);
 }
 
@@ -7875,7 +7889,7 @@ function applyLoginLockUI() {
     block?.classList.remove('is-locked');
     if (title) title.textContent = 'اكتب/ي اسمك للدخول';
     if (notice) { notice.hidden = true; notice.style.display = 'none'; }
-    if (loginBtn) loginBtn.style.display = 'none';
+    if (loginBtn) loginBtn.style.display = '';
   }
 }
 
@@ -7983,13 +7997,7 @@ async function restoreSession() {
   window.addEventListener('offline', () => applyOfflineVoicePolicy());
   if (navigator.onLine === false) applyOfflineVoicePolicy();
   document.getElementById('login-name')?.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !LOGIN_LOCKED) {
-      clearTimeout(loginNameDebounceTimer);
-      doLogin();
-    }
-  });
-  document.getElementById('login-name')?.addEventListener('input', () => {
-    scheduleAutoLoginFromNameInput();
+    if (e.key === 'Enter' && !LOGIN_LOCKED) doLogin();
   });
   document.getElementById('btn-login')?.addEventListener('click', () => {
     if (!LOGIN_LOCKED) doLogin();

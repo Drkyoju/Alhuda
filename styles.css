@@ -2807,6 +2807,34 @@
     .login-feature:active { transform: scale(0.98); }
     .login-feature span { font-size: 1em; line-height: 1; }
     .login-feature strong { color: var(--gold-dark); display: inline; font-size: 1em; margin: 0; }
+    .levels-back-top {
+      position: sticky;
+      top: calc(var(--app-header-h, 88px) + 8px);
+      z-index: 6;
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      min-width: 88px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(22, 56, 40, 0.2);
+      background: #fff;
+      color: var(--emerald-dark);
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 1rem;
+      line-height: 1.2;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(22, 56, 40, 0.12);
+    }
+    .levels-back-top:hover,
+    .levels-back-top:focus-visible {
+      border-color: var(--gold);
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
     .levels-preview-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
     .levels-preview-row {
       display: flex;
