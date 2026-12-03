@@ -311,6 +311,66 @@
       text-align: start;
       white-space: normal;
     }
+    .settings-font-line {
+      white-space: nowrap;
+    }
+    .settings-font-line + .settings-font-line::before {
+      content: " ";
+    }
+    @media (max-width: 480px) {
+      body:not(.login-mode) .app-topbar {
+        gap: 6px;
+        padding-inline: 8px;
+      }
+      body:not(.login-mode) .topbar-center {
+        flex: 0 0 auto;
+      }
+      body:not(.login-mode) .topbar-chip {
+        padding: 4px 8px;
+      }
+      body:not(.login-mode) .topbar-brand {
+        flex: 1 1 auto;
+        max-width: none;
+        min-width: 0;
+        gap: 6px;
+      }
+      body:not(.login-mode) .app-topbar .site-logo {
+        width: 44px;
+        height: 44px;
+        max-width: 44px;
+        max-height: 44px;
+        padding: 2px;
+        flex-shrink: 0;
+      }
+      body:not(.login-mode) .topbar-brand-name {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 0.78rem;
+        line-height: 1.25;
+        display: block;
+        overflow: visible;
+        -webkit-line-clamp: unset;
+        line-clamp: unset;
+        white-space: normal;
+      }
+      body:not(.login-mode) #settings-btn.settings-font-btn {
+        flex: 0 0 auto;
+        width: auto !important;
+        min-width: 44px;
+        min-height: 44px;
+        max-width: none;
+      }
+      body:not(.login-mode) #settings-btn .settings-font-label {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        font-size: 0.72rem;
+        line-height: 1.15;
+      }
+      body:not(.login-mode) #settings-btn .settings-font-line + .settings-font-line::before {
+        content: none;
+      }
+    }
     @media (max-width: 360px) {
       .settings-font-label {
         font-size: 0.72rem;
@@ -3241,8 +3301,9 @@
         max-width: 8.5em;
       }
       .game-settings-btn {
-        padding: 5px 7px;
-        min-height: 34px;
+        padding: 0;
+        min-width: 44px;
+        min-height: 44px;
       }
     }
 
@@ -4264,8 +4325,9 @@
       }
       #game .q-controls-cluster .quran-recite-btn {
         font-size: 0.72em !important;
-        padding: 6px 9px !important;
-        min-height: 34px !important;
+        padding: 8px 12px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
       }
     }
     @media (max-width: 480px) {
@@ -4368,8 +4430,9 @@
       #game .feedback .quran-recite-btn,
       #game .quran-recite-slot .quran-recite-btn {
         font-size: 12px !important;
-        padding: 8px 10px !important;
-        min-height: 40px !important;
+        padding: 8px 12px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
         border-radius: 8px;
         box-shadow: 0 1px 0 #c9a84c;
         gap: 4px;
@@ -5036,11 +5099,11 @@
         gap: 6px;
       }
       #game .top-bar .close-btn {
-        width: 36px;
-        height: 36px;
-        min-width: 36px;
-        min-height: 36px;
-        border-radius: 10px;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        border-radius: 12px;
       }
       #game .top-bar-start {
         gap: 4px;
@@ -5067,9 +5130,13 @@
       }
       .game-settings-hint { display: none !important; }
       .game-settings-btn {
-        padding: 4px 6px;
-        min-height: 30px;
+        padding: 0;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
         gap: 0;
+        flex-shrink: 0;
       }
       .game-settings-icon { font-size: 1.1em; }
       .score-badge {
@@ -5474,14 +5541,17 @@
     font-size: clamp(14px, 3.5vw, 16px) !important;
   }
   .game-settings-btn {
-    min-height: 36px !important;
-    min-width: 36px !important;
-    padding: 6px 8px !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+    width: 44px;
+    height: 44px;
+    padding: 0 !important;
   }
   #game .q-controls-cluster .quran-recite-btn,
   #game .feedback .quran-recite-btn {
-    min-height: 34px !important;
-    padding: 6px 9px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    padding: 8px 12px !important;
   }
   #game .feedback .fb-continue-btn {
     min-height: 44px !important;

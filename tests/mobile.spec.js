@@ -75,7 +75,7 @@ test('mobile play: readable question and compact citation UI', async ({ page }) 
   if (await reciteBtn.count()) {
     const btnBox = await reciteBtn.boundingBox();
     expect(btnBox?.width || 0).toBeLessThan(220);
-    expect(btnBox?.height || 0).toBeLessThanOrEqual(34);
+    expect(btnBox?.height || 0).toBeGreaterThanOrEqual(44);
     await expect(reciteBtn).toHaveText(/تلاوة/);
     // تلاوة sits top-left beside the ayah (same row), not stacked below.
     const ayah = page.locator('#game .feedback .book-cite-ayah, #game .feedback .book-cite-box .q-ayah-text').first();
