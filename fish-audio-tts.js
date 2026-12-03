@@ -8,8 +8,12 @@ import { fixAllahIrabInText } from './allah-irab.js';
  */
 export const DEFAULT_FISH_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';
 export const FISH_VOICE_NAME_AR = 'راوٍ عربي حكيم';
-/** Production Fish model — Quran ayahs stay Hudhaify, not this engine. */
-export const DEFAULT_FISH_MODEL = 's2.1-pro';
+/**
+ * Production Fish lesson model — Quran ayahs stay Hudhaify, not this engine.
+ * Sent as the Fish `model` header. Fish treats an omitted or unknown name as
+ * s2.1-pro, so this must be the exact listed name `s3-pro`.
+ */
+export const DEFAULT_FISH_MODEL = 's3-pro';
 export const FISH_TTS_ENDPOINT = 'https://api.fish.audio/v1/tts';
 
 /** High-clarity defaults for vocalized Modern Standard Arabic (tashkeel). */
@@ -48,6 +52,7 @@ export function resolveFishVoiceId(_voiceId, _env = process.env) {
 }
 
 export function resolveFishModel(_env = process.env) {
+  // Locked. FISH_TTS_MODEL is ignored so a stale env value cannot send s2.1-pro.
   return DEFAULT_FISH_MODEL;
 }
 
