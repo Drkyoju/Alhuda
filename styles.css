@@ -575,12 +575,16 @@
     .org-link-footer {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
       color: var(--emerald);
       font-size: 0.8em;
       font-weight: 800;
       text-decoration: none;
-      padding: 8px 4px;
+      padding: 10px 12px;
+      min-width: 44px;
+      min-height: 44px;
+      box-sizing: border-box;
       opacity: 0.9;
     }
 
@@ -2237,10 +2241,10 @@
     }
     #game .q-controls-cluster .voice-btn,
     #game .q-controls-cluster #btn-speak-question {
-      width: 40px !important;
-      height: 40px !important;
-      min-height: 40px !important;
-      min-width: 40px !important;
+      width: 44px !important;
+      height: 44px !important;
+      min-height: 44px !important;
+      min-width: 44px !important;
       font-size: 0.95em !important;
       box-shadow: 0 2px 0 var(--emerald-dark);
       position: static !important;
@@ -4250,10 +4254,10 @@
         position: static !important;
         top: auto;
         inset-inline-end: auto;
-        width: 40px !important;
-        height: 40px !important;
-        min-height: 40px !important;
-        min-width: 40px !important;
+        width: 44px !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        min-width: 44px !important;
         font-size: 0.95em !important;
         box-shadow: 0 1px 0 var(--emerald-dark);
         z-index: 2;
@@ -5453,10 +5457,10 @@
   #game #btn-speak-question,
   #game .q-controls-cluster .voice-btn,
   #game .q-controls-cluster #btn-speak-question {
-    width: 40px !important;
-    height: 40px !important;
-    min-width: 40px !important;
-    min-height: 40px !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
     font-size: 0.95em !important;
   }
   #game .q-main .q-box,
