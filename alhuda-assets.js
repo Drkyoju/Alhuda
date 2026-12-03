@@ -5,7 +5,7 @@ window.ALHUDA_ASSETS = {
   kidsUi: 15,
   enhancements: 18,
   app: 316,
-  platform: 22,
+  platform: 23,
   auth: 16,
   sw: 358,
 };
