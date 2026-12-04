@@ -4,7 +4,7 @@
 // On install we skipWaiting() so players leave stale UI (e.g. old «شرح» block)
 // without needing a manual toast tap. clients.claim() on activate.
 
-const CACHE = 'alhuda-v358';
+const CACHE = 'alhuda-v359';
 // Keep install precache lean — large speech-diacritics-map.js loads on demand.
 const ASSETS = [
   './',
@@ -18,7 +18,7 @@ const ASSETS = [
   './baked-tts.browser.js',
   './speech-diacritics-core.js',
   './questions-bank-v311.js',
-  './version-v358.js',
+  './version-v359.js',
   './app.js',
   './auth.js',
   './platform.js',
@@ -35,7 +35,7 @@ const ASSETS = [
   './fonts/tajawal-arabic-700-normal.woff2',
 ];
 
-const VERSION = 'v358';
+const VERSION = 'v359';
 
 self.addEventListener('message', (e) => {
   if (e.data === 'SKIP_WAITING') self.skipWaiting();
