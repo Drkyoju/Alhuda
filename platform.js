@@ -209,6 +209,18 @@
     saveProgressExt(p);
   }
 
+  /** Same pool the book chips use: full bank length and that book's solved set. */
+  function chipBookCounts(book) {
+    const questions = typeof getAllQuestions === 'function' ? (getAllQuestions(book) || []) : [];
+    const total = questions.length;
+    let solved = 0;
+    if (typeof getSolvedIdSet === 'function') {
+      const ids = getSolvedIdSet(book);
+      solved = ids && typeof ids.size === 'number' ? ids.size : 0;
+    }
+    return { solved, total };
+  }
+
   function renderBookProgress() {
     const el = document.getElementById('book-progress-grid');
     if (!el) return;
@@ -228,9 +240,11 @@
       const easy = tierFn(b, 'easy');
       const medium = tierFn(b, 'medium');
       const hard = tierFn(b, 'hard');
-      const solved = easy.solved + medium.solved + hard.solved;
-      const total = Math.max(1, easy.total + medium.total + hard.total);
-      const pct = Math.min(100, Math.round((solved / total) * 100));
+      // Headline matches the book chips: the full bank, not the 80/100/120 tier caps.
+      const chip = chipBookCounts(b);
+      const solved = chip.solved;
+      const total = chip.total;
+      const pct = total ? Math.min(100, Math.round((solved / total) * 100)) : 0;
       const medOpen = unlockFn ? unlockFn(b, 'medium') : false;
       const hardOpen = unlockFn ? unlockFn(b, 'hard') : false;
       const row = (lvl, t, open) => {
@@ -244,7 +258,7 @@
         </div>`;
       };
       return `<div class="book-progress-item">
-        <div class="bp-head"><span>${BOOK_LABELS_LOCAL[b]}</span><span>${solved}/${easy.total + medium.total + hard.total} · ${pct}%</span></div>
+        <div class="bp-head"><span>${BOOK_LABELS_LOCAL[b]}</span><span>${solved}/${total} · ${pct}%</span></div>
         <div class="bp-bar"><div class="bp-fill" style="width:${pct}%"></div></div>
         <div class="bp-tiers">
           ${row('easy', easy, true)}

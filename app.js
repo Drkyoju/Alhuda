@@ -3152,12 +3152,19 @@ function applyWordDiacritics(text) {
  *   2. critical multi-word phrase replacement (hadith / ayat intros)
  *   3. per-word fallback dictionary (full coverage)
  */
+/** Phrase keys are matched after آ→ا. Keep a hit only if it still shows every madda alif. */
+function phraseKeepsAlefMadda(candidate, source) {
+  const count = (s) => (String(s || '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').match(/\u0622/g) || []).length;
+  return count(candidate) >= count(source);
+}
+
 function applyManualSpeechDiacritics(text) {
   let out = String(text || '').trim();
   if (!out) return '';
   const phraseMap = (typeof window !== 'undefined' && window.SPEECH_PHRASE_MAP) || {};
   const exact = normalizeArabicForMatch(out);
-  if (phraseMap[exact] && speechMatchesDisplay(phraseMap[exact], out)) {
+  // Lookup folds آ→ا, so an identity phrase («ابائكم»→«ابائكم») used to hide the madda.
+  if (phraseMap[exact] && speechMatchesDisplay(phraseMap[exact], out) && phraseKeepsAlefMadda(phraseMap[exact], out)) {
     return phraseMap[exact];
   }
   for (const [plain, diacritized] of MANUAL_SPEECH_DIACRITICS) {
@@ -4290,7 +4297,16 @@ async function searchVerseKey(snippet) {
     const q = encodeURIComponent(snippet.slice(0, 60));
     const res = await fetch(`https://api.quran.com/api/v4/search?q=${q}&size=5&language=ar`);
     if (!res.ok) return null;
-    const data = await res.json();
+    // api.quran.com answers 204 with an empty body. res.json() then throws
+    // "Unexpected end of JSON input" and must not disturb the on-screen ayah.
+    const raw = await res.text();
+    if (!raw || !raw.trim()) return null;
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return null;
+    }
     const results = data?.search?.results || [];
     const target = normalizeArabicForMatch(snippet);
     let best = null;
