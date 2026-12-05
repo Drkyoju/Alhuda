@@ -1,6 +1,7 @@
-# Lemma TTS clips (Fish Hakim, Whisper-verified)
+# Lemma TTS clips (Whisper-verified)
 
-Pre-recorded MP3s for short lemmas where **live** Fish Hakim is unreliable.
+Pre-recorded MP3s for short lemmas where live Fish is unreliable.
+`dhubab.mp3` and `la_darara.mp3` are «صوت عربي فصيح» (`s3-pro`). The other files are still «راوٍ عربي حكيم».
 **v322 fidelity:** spoken/transcript bare words must match the written UI phrase
 (tashkeel / spacing / NFC only — no «أعني…», «الذال ثم…», «حشرة…» pads).
 

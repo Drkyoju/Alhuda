@@ -32,7 +32,7 @@ Cloudflare Workers removed — do not revive `archive/cloudflare/` deploy unless
 
 ### TTS
 Lesson speech goes through `/api/tts` → Fish (`FISH_API_KEY` + Hakim voice). Quran = Hudhaify only via `/api/quran-audio`.
-**Lemma clips:** `tts-lemma-clips/` — Whisper-verified MP3s recorded with «راوٍ عربي حكيم» for stubborn lemmas (ذباب…، لا ضرر ولا ضرار). `/api/tts` serves them before live «صوت عربي فصيح» when the bare key matches (`X-TTS-Provider: fish-lemma-clip`).
+**Lemma clips:** `tts-lemma-clips/` — Whisper-verified MP3s. `dhubab.mp3` (ذباب) and `la_darara.mp3` («لا ضرر ولا ضرار») are «صوت عربي فصيح» (`7f6ed586aa064506b2d1a5ab0d071727`, `s3-pro`). Other clips stay «راوٍ عربي حكيم». `/api/tts` serves a clip before live Fish when the bare key matches (`X-TTS-Provider: fish-lemma-clip`); `X-TTS-Voice` is that clip's voice.
 
 ### Auth
 - Prefer anonymous Supabase.

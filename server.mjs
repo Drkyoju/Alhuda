@@ -31,6 +31,12 @@ const HOST = process.env.HOST || '0.0.0.0';
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 const TTS_MAX_CHARS = 800;
 
+/** ASCII token for a lemma-clip voice header. Falls back when the manifest omits one. */
+function clipHeaderToken(value, fallback) {
+  const s = String(value || '').trim();
+  return /^[A-Za-z0-9._-]{1,80}$/.test(s) ? s : fallback;
+}
+
 const apiErrorCounters = {
   tts: { total: 0, byCode: {} },
   quran: { total: 0, byCode: {} },
@@ -243,8 +249,8 @@ app.post('/api/tts', async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
     res.setHeader('X-TTS-Model', 'lemma-clip');
-    res.setHeader('X-TTS-Voice', LEMMA_CLIP_VOICE_ID);
-    res.setHeader('X-TTS-Voice-Name', LEMMA_CLIP_VOICE_SLUG);
+    res.setHeader('X-TTS-Voice', clipHeaderToken(lemmaClip.voiceId, LEMMA_CLIP_VOICE_ID));
+    res.setHeader('X-TTS-Voice-Name', clipHeaderToken(lemmaClip.voiceSlug, LEMMA_CLIP_VOICE_SLUG));
     res.setHeader('X-TTS-Quality', 'hq');
     res.setHeader('X-TTS-Chars', String(text.length));
     // ASCII-only header value (HTTP forbids non-Latin1 in header fields)
