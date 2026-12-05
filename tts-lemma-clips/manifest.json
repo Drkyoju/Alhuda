@@ -1,7 +1,7 @@
 {
-  "at": "2026-08-13T22:21:47.419Z",
+  "at": "2026-12-05T20:18:00.000Z",
   "voice": "راوٍ عربي حكيم",
-  "note": "v345 fidelity lemma clips: اللهو (Whisper 5/5 exact); اللهو واللعب (5/5 لهو stem, not الله). spoken softBare === written.",
+  "note": "v345 fidelity lemma clips: اللهو (Whisper 5/5 exact); اللهو واللعب (5/5 لهو stem, not الله). spoken softBare === written. dhubab.mp3 and la_darara.mp3 re-recorded with صوت عربي فصيح (s3-pro); other clips stay راوٍ عربي حكيم.",
   "clips": {
     "قرب ذبابا": {
       "bare": "قرب ذبابا",
@@ -35,9 +35,11 @@
       "file": "la_darara.mp3",
       "spoken": "لَا ضَرَرَ وَلَا ضِرَارَ",
       "transcript": "لا ضرر ولا ضرار",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_ضرر; fidelity softBare match"
+      "source": "zwj_s7",
+      "speed": 1.08,
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih",
+      "note": "PASS_ضرر; fidelity softBare match; Whisper small 5/5; صوت عربي فصيح s3-pro"
     },
     "أهل اليمن": {
       "bare": "أهل اليمن",
@@ -70,10 +72,12 @@
       "bare": "ذباب",
       "file": "dhubab.mp3",
       "spoken": "ذُبَابٌ",
-      "transcript": "ذو بابون",
-      "source": "r1",
-      "speed": 0.78,
-      "note": "PASS_ذ; fidelity softBare match"
+      "transcript": "ذبابن",
+      "source": "wj_s7",
+      "speed": 1.08,
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih",
+      "note": "PASS_ذ; fidelity softBare match; Whisper small 5/5 ذبابن; صوت عربي فصيح s3-pro"
     },
     "ذبابا": {
       "bare": "ذبابا",

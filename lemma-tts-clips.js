@@ -58,7 +58,7 @@ function findClipHit(man, key) {
   return null;
 }
 
-/** @returns {{ bare: string, file: string, absPath: string, spoken?: string } | null} */
+/** @returns {{ bare: string, file: string, absPath: string, spoken?: string, voiceId?: string, voiceSlug?: string } | null} */
 export function resolveLemmaTtsClip(textRaw) {
   const key = bareArabicKey(textRaw);
   if (!key) return null;
@@ -76,6 +76,8 @@ export function resolveLemmaTtsClip(textRaw) {
     file: hit.file,
     absPath,
     spoken: hit.spoken || null,
+    voiceId: hit.voiceId || null,
+    voiceSlug: hit.voiceSlug || null,
   };
 }
 

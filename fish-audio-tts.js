@@ -12,8 +12,9 @@ export const FISH_VOICE_NAME_AR = 'صوت عربي فصيح';
 /** Latin-1 slug for the X-TTS-Voice-Name header. */
 export const FISH_VOICE_NAME_SLUG = 'sawt-arabi-fasih';
 /**
- * Lemma MP3s in tts-lemma-clips/ were recorded with «راوٍ عربي حكيم».
- * They still override a few stubborn phrases; headers must name that voice.
+ * Default voice for lemma MP3s still recorded with «راوٍ عربي حكيم».
+ * A clip may set voiceId/voiceSlug (ذباب and لا ضرر ولا ضرار are «صوت عربي فصيح»).
+ * Headers must name the voice that actually recorded that file.
  */
 export const LEMMA_CLIP_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';
 export const LEMMA_CLIP_VOICE_SLUG = 'raawi-arabi-hakim';
