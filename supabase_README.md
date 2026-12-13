@@ -70,6 +70,15 @@ where schemaname = 'public'
 order by tablename, policyname;
 ```
 
+## Client features on the existing tables
+
+No new SQL for replay, the daily set, device sync, or the missed-question view.
+Apply the scripts above if those tables are missing. The app only reads and writes what is already there:
+
+- `scores` via `submit_score`, plus `book_progress` and the auth user metadata blob `alhuda_backup_v1` — the same student name maps to the same Supabase user through `/api/student-creds`, so a phone and a computer merge the higher score and the saved progress. Anonymous sign-in stays a guest fallback on one device.
+- `user_wrong_questions` and `record_user_wrong` — questions the student missed, replayed from the home screen and from the results screen.
+- `question_stats` and `increment_question_stat` — the in-app teacher view lists questions by `wrong_count`. It shows only when `profiles.role` is already `teacher` (set in Supabase, not by a new login). Students stay `student`.
+
 ## See also
 
 - `../.env.example` — required environment variables for the Python scripts.

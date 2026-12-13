@@ -13,7 +13,7 @@ export const FISH_VOICE_NAME_AR = 'صوت عربي فصيح';
 export const FISH_VOICE_NAME_SLUG = 'sawt-arabi-fasih';
 /**
  * Default voice for lemma MP3s still recorded with «راوٍ عربي حكيم».
- * A clip may set voiceId/voiceSlug (ذباب and لا ضرر ولا ضرار are «صوت عربي فصيح»).
+ * A clip may set voiceId/voiceSlug (ذباب، لا ضرر ولا ضرار، and صح are «صوت عربي فصيح»).
  * Headers must name the voice that actually recorded that file.
  */
 export const LEMMA_CLIP_VOICE_ID = 'aa9c8260269c411d9863ab1b1bfa3158';

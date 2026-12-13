@@ -1,7 +1,7 @@
 {
   "at": "2026-12-05T20:18:00.000Z",
   "voice": "راوٍ عربي حكيم",
-  "note": "v345 fidelity lemma clips: اللهو (Whisper 5/5 exact); اللهو واللعب (5/5 لهو stem, not الله). spoken softBare === written. dhubab.mp3 and la_darara.mp3 re-recorded with صوت عربي فصيح (s3-pro); other clips stay راوٍ عربي حكيم.",
+  "note": "v345 fidelity lemma clips: اللهو (Whisper 5/5 exact); اللهو واللعب (5/5 لهو stem, not الله). spoken softBare === written. dhubab.mp3, la_darara.mp3, and sah.mp3 re-recorded with صوت عربي فصيح (s3-pro); other clips stay راوٍ عربي حكيم.",
   "clips": {
     "قرب ذبابا": {
       "bare": "قرب ذبابا",
@@ -93,9 +93,11 @@
       "file": "sah.mp3",
       "spoken": "صَحْ",
       "transcript": "صح",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_صح; fidelity softBare match"
+      "source": "zwj_s7",
+      "speed": 1.08,
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih",
+      "note": "PASS_صح; fidelity softBare match; Whisper small 5/5 exact صح; صوت عربي فصيح s3-pro"
     },
     "خطأ": {
       "bare": "خطأ",
