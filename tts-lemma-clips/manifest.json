@@ -215,13 +215,13 @@
     "رقى": {
       "bare": "رقى",
       "file": "ruqa.mp3",
-      "spoken": "الرُّقَى",
-      "transcript": "الرقا",
+      "spoken": "رقى",
+      "transcript": "رقا",
       "source": "zwj_s0.9",
       "speed": 0.9,
       "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
       "voiceSlug": "sawt-arabi-fasih",
-      "note": "PASS_رقى; Whisper 5/5 الرقا; صوت عربي فصيح s3-pro"
+      "note": "Whisper small 5/5 رقا (same hearing as the previous clip; final ى heard as ا). Spoken bare matches رقى so the clip is served. صوت عربي فصيح s3-pro"
     },
     "أبو هريرة": {
       "bare": "أبو هريرة",
