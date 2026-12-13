@@ -1,34 +1,40 @@
 {
-  "at": "2026-12-05T20:18:00.000Z",
-  "voice": "راوٍ عربي حكيم",
-  "note": "v345 fidelity lemma clips: اللهو (Whisper 5/5 exact); اللهو واللعب (5/5 لهو stem, not الله). spoken softBare === written. dhubab.mp3, la_darara.mp3, and sah.mp3 re-recorded with صوت عربي فصيح (s3-pro); other clips stay راوٍ عربي حكيم.",
+  "at": "2026-12-13T20:47:24.228Z",
+  "voice": "صوت عربي فصيح",
+  "note": "Every lemma clip is صوت عربي فصيح (s3-pro, 7f6ed586aa064506b2d1a5ab0d071727). Re-recorded from live Fish with a joiner so the old راوٍ عربي حكيم file was not served, then Whisper-small checked.",
   "clips": {
     "قرب ذبابا": {
       "bare": "قرب ذبابا",
       "file": "qarraba_dhubaban.mp3",
       "spoken": "قَرَّبَ  ذُبَابًا",
       "transcript": "قرب ذباباً",
-      "source": "r14",
-      "speed": 0.95,
-      "note": "PASS_ذ; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_ذ; fidelity softBare match; Whisper 5/5 PASS_ذ; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "قرب ذبابا لصنم": {
       "bare": "قرب ذبابا لصنم",
       "file": "qarraba_dhubaban_sanam.mp3",
       "spoken": "قَرَّبَ  ذُبَابًا  لِصَنَمٍ",
-      "transcript": "قرب ذباباً لصنم",
-      "source": "r5",
+      "transcript": "قرب ذبابا لصنم",
+      "source": "zwj_s1.08",
       "speed": 1.08,
-      "note": "PASS_ذ; fidelity softBare match"
+      "note": "PASS_ذ; fidelity softBare match; Whisper 5/5 PASS_ذ; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "قرب ذبابا للصنم": {
       "bare": "قرب ذبابا للصنم",
       "file": "qarraba_dhubaban_sanam.mp3",
       "spoken": "قَرَّبَ  ذُبَابًا  لِصَنَمٍ",
-      "transcript": "قرب ذباباً لصنم",
-      "source": "r5",
+      "transcript": "قرب ذبابا لصنم",
+      "source": "zwj_s1.08",
       "speed": 1.08,
-      "note": "PASS_ذ; fidelity softBare match; alias"
+      "note": "PASS_ذ; fidelity softBare match; alias; Whisper 5/5 PASS_ذ; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "لا ضرر ولا ضرار": {
       "bare": "لا ضرر ولا ضرار",
@@ -46,27 +52,33 @@
       "file": "ahl_yaman.mp3",
       "spoken": "أَهْلَ الْيَمَنِ",
       "transcript": "أهل اليمن",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_يمن; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_يمن; fidelity softBare match; Whisper 5/5 PASS_يمن; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "الرياء": {
       "bare": "الرياء",
       "file": "riya.mp3",
       "spoken": "الرِّيَاءُ",
-      "transcript": "رياء",
-      "source": "r4",
-      "speed": 1.05,
-      "note": "PASS_رياء; fidelity softBare match"
+      "transcript": "الرياء",
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_رياء; fidelity softBare match; Whisper 5/5 PASS_رياء; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "الشرك الأكبر": {
       "bare": "الشرك الأكبر",
       "file": "shirk_akbar.mp3",
       "spoken": "الشِّرْكُ  الْأَكْبَرْ",
       "transcript": "الشرك الأكبر",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_شرك; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_شرك; fidelity softBare match; Whisper 5/5 PASS_شرك; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "ذباب": {
       "bare": "ذباب",
@@ -83,10 +95,12 @@
       "bare": "ذبابا",
       "file": "dhubaban.mp3",
       "spoken": "ذُبَابًا",
-      "transcript": "ذو بابن",
-      "source": "r7",
+      "transcript": "ذوبابن",
+      "source": "zwj_s1.08",
       "speed": 1.08,
-      "note": "PASS_ذ; fidelity softBare match"
+      "note": "PASS_ذ; fidelity softBare match; Whisper 5/5 PASS_ذ; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "صح": {
       "bare": "صح",
@@ -104,159 +118,198 @@
       "file": "khata.mp3",
       "spoken": "خَطَأْ",
       "transcript": "خطأ",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_خطأ; fidelity softBare match; sukun not dammatan"
+      "source": "zwj2_s1.08",
+      "speed": 1.08,
+      "note": "PASS_خطأ; fidelity softBare match; sukun not dammatan; Whisper 5/5 PASS_خطأ; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "ذات أنواط": {
       "bare": "ذات أنواط",
       "file": "dhat_anwat.mp3",
       "spoken": "ذَاتِ  أَنْوَاطْ",
-      "transcript": "ذاتي أنواط",
-      "source": "r2",
-      "speed": 0.85,
-      "note": "PASS_أنواط; fidelity softBare match"
+      "transcript": "ذات أنواط",
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_أنواط; fidelity softBare match; Whisper 5/5 PASS_أنواط; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "اللّات": {
       "bare": "اللّات",
       "file": "allat.mp3",
       "spoken": "اللّات",
       "transcript": "اللات",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_اللات; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_اللات; fidelity softBare match; Whisper 5/5 PASS_اللات; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "اللات": {
       "bare": "اللات",
       "file": "allat.mp3",
       "spoken": "اللّات",
       "transcript": "اللات",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_اللات; fidelity softBare match; alias"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_اللات; fidelity softBare match; alias; Whisper 5/5 PASS_اللات; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "مناة": {
       "bare": "مناة",
       "file": "manat.mp3",
       "spoken": "مَنَاةُ",
-      "transcript": "مناتو",
-      "source": "r2",
-      "speed": 0.95,
-      "note": "PASS_مناة; fidelity softBare match"
+      "transcript": "منات",
+      "source": "zwj2_s1.08",
+      "speed": 1.08,
+      "note": "PASS_مناة; fidelity softBare match; Whisper 5/5 PASS_مناة; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "بضع": {
       "bare": "بضع",
       "file": "bud_a.mp3",
       "spoken": "بضع",
       "transcript": "بضع",
-      "source": "r7",
-      "speed": 0.9,
-      "note": "PASS_بضع; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_بضع; fidelity softBare match; Whisper 5/5 PASS_بضع; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "صابئة": {
       "bare": "صابئة",
       "file": "sabia.mp3",
       "spoken": "صَابِئَةٌ",
       "transcript": "صابئة",
-      "source": "r2",
-      "speed": 0.95,
-      "note": "PASS_صابئة; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_صابئة; fidelity softBare match; Whisper 5/5 PASS_صابئة; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "ما عبد": {
       "bare": "ما عبد",
       "file": "ma_ubida.mp3",
       "spoken": "مَا عُبِدَ",
       "transcript": "ما عبدا",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_ماعبد; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_ماعبد; fidelity softBare match; Whisper 5/5 PASS_ماعبد; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "شرك": {
       "bare": "شرك",
       "file": "shirk.mp3",
       "spoken": "شرك",
       "transcript": "شرك",
-      "source": "r1",
-      "speed": 0.9,
-      "note": "PASS_شرك; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_شرك; fidelity softBare match; Whisper 5/5 PASS_شرك; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "رقى": {
       "bare": "رقى",
       "file": "ruqa.mp3",
-      "spoken": "رقى",
-      "transcript": "رقا",
-      "source": "r1",
-      "note": "PASS_رقى; fidelity softBare match"
+      "spoken": "الرُّقَى",
+      "transcript": "الرقا",
+      "source": "zwj_s0.9",
+      "speed": 0.9,
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih",
+      "note": "PASS_رقى; Whisper 5/5 الرقا; صوت عربي فصيح s3-pro"
     },
     "أبو هريرة": {
       "bare": "أبو هريرة",
       "file": "abu_hurayra.mp3",
       "spoken": "أَبُو  هُرَيْرَةَ",
-      "transcript": "أبو هوريرا",
-      "source": "r14",
-      "note": "PASS_هريرة; fidelity softBare match"
+      "transcript": "أبو هريرة",
+      "source": "wj_s0.95",
+      "note": "PASS_هريرة; fidelity softBare match; Whisper 5/5 PASS_هريرة; صوت عربي فصيح s3-pro",
+      "speed": 0.95,
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "ابو هريرة": {
       "bare": "ابو هريرة",
       "file": "abu_hurayra.mp3",
       "spoken": "أَبُو  هُرَيْرَةَ",
-      "transcript": "أبو هوريرا",
-      "source": "r14",
-      "note": "PASS_هريرة; fidelity softBare match; alias"
+      "transcript": "أبو هريرة",
+      "source": "wj_s0.95",
+      "note": "PASS_هريرة; fidelity softBare match; alias; Whisper 5/5 PASS_هريرة; صوت عربي فصيح s3-pro",
+      "speed": 0.95,
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "أنواط": {
       "bare": "أنواط",
       "file": "anwat.mp3",
       "spoken": "أَنْوَاطْ،",
       "transcript": "أنواط",
-      "source": "r3",
-      "speed": 0.9,
-      "note": "PASS_أنواط; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_أنواط; fidelity softBare match; Whisper 5/5 PASS_أنواط; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "العزى": {
       "bare": "العزى",
       "file": "uzza.mp3",
       "spoken": "الْعُزَّيْ",
       "transcript": "العزي",
-      "source": "r1",
-      "speed": 0.78,
-      "note": "PASS_العزى; fidelity softBare match"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_العزى; fidelity softBare match; Whisper 5/5 PASS_العزى; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "اللهو": {
       "bare": "اللهو",
       "file": "lahw.mp3",
       "spoken": "اَلْـلَهْوُ",
       "transcript": "اللهو",
-      "source": "r13",
-      "speed": 0.9,
-      "note": "PASS_exact; fidelity softBare match; Whisper 5/5 اللهو not الله"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_exact; fidelity softBare match; Whisper 5/5 اللهو not الله; Whisper 5/5 PASS_اللهو; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "اللهو واللعب": {
       "bare": "اللهو واللعب",
       "file": "lahw_laib.mp3",
       "spoken": "اَلْـلَهْوُ وَاللـَّعِبُ",
       "transcript": "اللهوة واللعب",
-      "source": "p10",
-      "speed": 0.95,
-      "note": "PASS_phrase; fidelity softBare match; Whisper 5/5 لهو stem (اللهوة) not الله"
+      "source": "wj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_phrase; fidelity softBare match; Whisper 5/5 لهو stem (اللهوة) not الله; Whisper 5/5 PASS_اللهو; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "اللَّهْوُ": {
       "bare": "اللَّهْوُ",
       "file": "lahw.mp3",
       "spoken": "اَلْـلَهْوُ",
       "transcript": "اللهو",
-      "source": "r13",
-      "speed": 0.9,
-      "note": "PASS_exact; fidelity softBare match; Whisper 5/5 اللهو not الله; alias"
+      "source": "zwj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_exact; fidelity softBare match; Whisper 5/5 اللهو not الله; alias; Whisper 5/5 PASS_اللهو; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     },
     "اللَّهْوُ وَاللَّعِبُ": {
       "bare": "اللَّهْوُ وَاللَّعِبُ",
       "file": "lahw_laib.mp3",
       "spoken": "اَلْـلَهْوُ وَاللـَّعِبُ",
       "transcript": "اللهوة واللعب",
-      "source": "p10",
-      "speed": 0.95,
-      "note": "PASS_phrase; fidelity softBare match; Whisper 5/5 لهو stem (اللهوة) not الله; alias"
+      "source": "wj_s1.08",
+      "speed": 1.08,
+      "note": "PASS_phrase; fidelity softBare match; Whisper 5/5 لهو stem (اللهوة) not الله; alias; Whisper 5/5 PASS_اللهو; صوت عربي فصيح s3-pro",
+      "voiceId": "7f6ed586aa064506b2d1a5ab0d071727",
+      "voiceSlug": "sawt-arabi-fasih"
     }
   }
 }

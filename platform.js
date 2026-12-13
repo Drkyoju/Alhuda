@@ -55,9 +55,24 @@
     state.correct = 0;
     state.wrong = 0;
     state.answered = false;
-    state.total = state.questions.length;
+    state.answerLog = [];
     state.wrongLog = [];
+    // A finished round leaves gameEnded set. nextQ returns immediately while
+    // that flag is true, so مراجعة شاملة / homework never advanced.
+    state.gameEnded = false;
+    state.gameEnding = false;
+    state.dailySetMode = false;
+    state.replayMode = false;
+    state.customRound = false;
+    state.customQuestions = null;
+    try {
+      clearTimeout(gameEndTimer);
+      gameEndTimer = null;
+    } catch (e) { /* timer is owned by app.js */ }
+    state.total = state.questions.length;
     state.book = book || state.book || 'merge3';
+    if (typeof renderHearts === 'function') renderHearts();
+    if (typeof updateScore === 'function') updateScore();
   }
 
   function getProgressExt() {
@@ -234,8 +249,9 @@
         const prog = p.bookProgress[b] || { answered: 0, correct: 0 };
         const total = (QUESTIONS[b] || []).length || 1;
         const pct = Math.min(100, Math.round((prog.answered / total) * 100));
+        const n = (v) => (typeof arabicNum === 'function' ? arabicNum(v) : String(v));
         return `<div class="book-progress-item">
-          <div class="bp-head"><span>${BOOK_LABELS_LOCAL[b]}</span><span>${prog.answered}/${total}</span></div>
+          <div class="bp-head"><span>${BOOK_LABELS_LOCAL[b]}</span><span>${n(prog.answered)}/${n(total)}</span></div>
           <div class="bp-bar"><div class="bp-fill" style="width:${pct}%"></div></div>
         </div>`;
       }
@@ -254,13 +270,15 @@
         const w = t.total ? Math.min(100, Math.round((t.solved / t.total) * 100)) : 0;
         const lock = open ? '' : ' bp-tier-locked';
         const mark = open ? '' : ' 🔒';
+        const n = (v) => (typeof arabicNum === 'function' ? arabicNum(v) : String(v));
         return `<div class="bp-tier${lock}">
-          <div class="bp-tier-head"><span>${label}${mark}</span><span>${t.solved}/${t.total}</span></div>
+          <div class="bp-tier-head"><span>${label}${mark}</span><span>${n(t.solved)}/${n(t.total)}</span></div>
           <div class="bp-bar bp-bar-sm"><div class="bp-fill bp-fill-${lvl}" style="width:${w}%"></div></div>
         </div>`;
       };
+      const n = (v) => (typeof arabicNum === 'function' ? arabicNum(v) : String(v));
       return `<div class="book-progress-item">
-        <div class="bp-head"><span>${BOOK_LABELS_LOCAL[b]}</span><span>${solved}/${total} · ${pct}%</span></div>
+        <div class="bp-head"><span>${BOOK_LABELS_LOCAL[b]}</span><span>${n(solved)}/${n(total)} · ${n(pct)}%</span></div>
         <div class="bp-bar"><div class="bp-fill" style="width:${pct}%"></div></div>
         <div class="bp-tiers">
           ${row('easy', easy, true)}
@@ -286,7 +304,7 @@
       && p.dailySetDate === localDateKey()
       && !!p.dailySetDone;
     if (sub) sub.textContent = setDone ? 'عد/ي غداً لخمسة أسئلة جديدة ✨' : 'خمسة أسئلة ثابتة لهذا اليوم';
-    if (check) check.textContent = setDone ? '✓' : '0/5';
+    if (check) check.textContent = setDone ? '✓' : (typeof arabicNum === 'function' ? `${arabicNum(0)}/${arabicNum(5)}` : '0/5');
     const icon = el?.querySelector('.dm-icon');
     const title = el?.querySelector('.dm-title');
     if (icon) icon.textContent = setDone ? '🏆' : '📅';
@@ -368,6 +386,8 @@
       return;
     }
     state.questions = pick;
+    state.homeworkId = null;
+    state.useManualRange = false;
     resetGameState('merge3');
     show('game');
     renderQ();

@@ -595,7 +595,7 @@ window.QUESTIONS_BANK = {
       "correct_index": 0,
       "is_true": null,
       "explanation": "النبي أذن للرجل بالوفاء بنذره بعد أن سأله: هل كان فيها وثن يعبد أو عيد لهم؟",
-      "source_quote": "ه ل كان فيها وثن من أوثان ال ج اه لية يعبد ؟",
+      "source_quote": "هل كان فيها وثن من أوثان الجاهلية يعبد؟",
       "language": "ar"
     },
     {
@@ -8622,13 +8622,18 @@ window.QUESTIONS_BANK = {
       "id": "9218b66d-d695-4c63-bc4d-2cf6ea1419ee",
       "book": "nawawi",
       "chapter": "6- الشبهات",
-      "level": "medium",
-      "type": "tf",
-      "question_text": "الحلال بين والحرام بين.",
-      "options": null,
-      "correct_index": null,
-      "is_true": true,
-      "explanation": "وبينهما أمور مشتبهات.",
+      "level": "easy",
+      "type": "mc",
+      "question_text": "«الْحَلَالُ بَيِّنٌ وَالْحَرَامُ بَيِّنٌ وَبَيْنَهُمَا أُمُورٌ مُشْتَبِهَاتٌ» يَحُثُّ عَلَى:",
+      "options": [
+        "اتِّقَاءُ الشُّبُهَاتِ",
+        "الْوُقُوعُ فِي الشُّبُهَاتِ",
+        "تَرْكُ الْحَلَالِ جُمْلَةً",
+        "التَّسْوِيَةُ بَيْنَ الْحَلَالِ وَالْحَرَامِ"
+      ],
+      "correct_index": 0,
+      "is_true": null,
+      "explanation": "يحثّ الحديث على اتقاء الشبهات.",
       "source_quote": "وبينهما أمور مشتبهات.",
       "language": "ar"
     },
@@ -8637,12 +8642,17 @@ window.QUESTIONS_BANK = {
       "book": "nawawi",
       "chapter": "32- الضرر",
       "level": "easy",
-      "type": "tf",
-      "question_text": "لا ضرر ولا ضرار.",
-      "options": null,
-      "correct_index": null,
-      "is_true": true,
-      "explanation": "حديث حسن.",
+      "type": "mc",
+      "question_text": "«لَا ضَرَرَ وَلَا ضِرَارَ» يَدُلُّ عَلَى:",
+      "options": [
+        "مَنْعُ إِلْحَاقِ الضَّرَرِ بِالنَّفْسِ وَالْغَيْرِ",
+        "جَوَازُ الْإِضْرَارِ بِالنَّاسِ",
+        "أَنَّ الضَّرَرَ لَا يُرْفَعُ",
+        "إِبَاحَةُ الضَّرَرِ الْيَسِيرِ"
+      ],
+      "correct_index": 0,
+      "is_true": null,
+      "explanation": "يمنع إلحاق الضرر بالنفس وبالغير.",
       "source_quote": "لا ضرر ولا ضرار",
       "language": "ar"
     },
