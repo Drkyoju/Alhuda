@@ -71,6 +71,8 @@
       className: '',
       dailyMissionDate: '',
       dailyMissionDone: false,
+      dailySetDate: '',
+      dailySetDone: false,
       ...base,
     };
   }
@@ -280,34 +282,80 @@
       p.dailyMissionDone = false;
       saveProgressExt(p);
     }
-    if (sub) sub.textContent = p.dailyMissionDone ? 'عد/ي غداً لمهمة جديدة ✨' : 'أكمِل/ي جولة واحدة على الأقل';
-    if (check) check.textContent = p.dailyMissionDone ? '✓' : '0/1';
+    const setDone = typeof localDateKey === 'function'
+      && p.dailySetDate === localDateKey()
+      && !!p.dailySetDone;
+    if (sub) sub.textContent = setDone ? 'عد/ي غداً لخمسة أسئلة جديدة ✨' : 'خمسة أسئلة ثابتة لهذا اليوم';
+    if (check) check.textContent = setDone ? '✓' : '0/5';
     const icon = el?.querySelector('.dm-icon');
     const title = el?.querySelector('.dm-title');
-    if (icon) icon.textContent = p.dailyMissionDone ? '🏆' : '🎯';
-    if (title) title.textContent = p.dailyMissionDone ? 'أتممتَ/ِ مهمة اليوم!' : 'مهمة اليوم';
-    if (el) el.classList.toggle('done', !!p.dailyMissionDone);
+    if (icon) icon.textContent = setDone ? '🏆' : '📅';
+    if (title) title.textContent = setDone ? 'أتممتَ/ِ أسئلة اليوم!' : 'أسئلة اليوم';
+    if (el) el.classList.toggle('done', setDone);
   }
 
   
   
-  function getRepeatedWrongIds(p) {
+  function missedQuestionIds(p) {
+    const ids = Array.isArray(p?.wrongQuestionIds) ? p.wrongQuestionIds : [];
     const counts = p?.wrongCounts && typeof p.wrongCounts === 'object' ? p.wrongCounts : {};
-    return Object.keys(counts).filter((id) => (Number(counts[id]) || 0) >= 2);
+    const ranked = [...new Set([...ids, ...Object.keys(counts)])]
+      .filter((id) => findQuestionById(id))
+      .sort((a, b) => (Number(counts[b]) || 0) - (Number(counts[a]) || 0));
+    return ranked;
   }
 
   function startMistakeReview() {
-    const p = ensureProgressExt();
-    const ids = getRepeatedWrongIds(p);
-    const qs = ids.map(findQuestionById).filter(Boolean);
-    if (!qs.length) {
-      notifyUser('لا توجد أخطاء متكررة بعد — تظهر هنا الأسئلة التي أخطأت فيها أكثر من مرة', 'info');
+    const ids = missedQuestionIds(ensureProgressExt());
+    if (!ids.length) {
+      notifyUser('لا توجد أسئلة خاطئة بعد — تظهر هنا بعد أول إجابة غير صحيحة', 'info');
       return;
     }
-    state.questions = shuffleArr(qs.slice(0, 20));
+    if (typeof startWrongReplay === 'function') {
+      startWrongReplay(ids.slice(0, 20));
+      return;
+    }
+    const qs = ids.slice(0, 20).map(findQuestionById).filter(Boolean);
+    state.questions = shuffleArr(qs);
     resetGameState('merge3');
     show('game');
     renderQ();
+  }
+
+  async function showMissedAdmin() {
+    if (state.userType !== 'teacher') {
+      notifyUser('هذه الصفحة للمعلم/ة', 'info');
+      return;
+    }
+    show('missed-admin-screen');
+    const list = document.getElementById('missed-admin-list');
+    if (list) list.innerHTML = '<p class="missed-admin-empty">جاري تحميل الأسئلة الأكثر خطأ…</p>';
+    const { data, error } = await safeQuery(
+      () => db.from('question_stats')
+        .select('question_id,wrong_count,correct_count')
+        .order('wrong_count', { ascending: false })
+        .limit(30),
+      'تعذّر تحميل إحصاءات الأخطاء'
+    );
+    if (!list) return;
+    if (error) {
+      list.innerHTML = '<p class="missed-admin-empty">تعذّر تحميل الإحصاءات.</p>';
+      return;
+    }
+    const rows = (data || []).filter((r) => (Number(r.wrong_count) || 0) > 0);
+    if (!rows.length) {
+      list.innerHTML = '<p class="missed-admin-empty">لا توجد إحصاءات بعد. تظهر الأسئلة هنا بعد إجابات الطلاب.</p>';
+      return;
+    }
+    const num = (n) => (typeof arabicNum === 'function' ? arabicNum(n) : String(n));
+    list.innerHTML = '<ol class="missed-admin-list">' + rows.map((r, i) => {
+      const q = findQuestionById(r.question_id);
+      const text = q?.q || 'سؤال غير موجود في البنك المحلي';
+      const book = q?.book && BOOK_LABELS_LOCAL[q.book] ? BOOK_LABELS_LOCAL[q.book] : '';
+      const wrong = Number(r.wrong_count) || 0;
+      const correct = Number(r.correct_count) || 0;
+      return `<li><span class="ma-rank">${esc(num(i + 1))}</span><span class="ma-q">${esc(text)}</span><span class="ma-meta">${esc(book)} · خطأ ${esc(num(wrong))} · صح ${esc(num(correct))}</span></li>`;
+    }).join('') + '</ol>';
   }
 
   function startExamReview() {
@@ -435,11 +483,13 @@
     updateDailyMissionUI();
     const mistakeBtn = document.getElementById('btn-mistakes');
     const p = ensureProgressExt();
-    const repeated = getRepeatedWrongIds(p);
+    const missed = missedQuestionIds(p);
     if (mistakeBtn) {
-      mistakeBtn.style.display = repeated.length ? 'inline-flex' : 'none';
-      if (repeated.length) mistakeBtn.textContent = `أخطائي المتكررة (${repeated.length})`;
+      mistakeBtn.style.display = missed.length ? 'inline-flex' : 'none';
+      if (missed.length) mistakeBtn.textContent = `أعد أخطائي (${missed.length})`;
     }
+    const adminBtn = document.getElementById('btn-missed-admin');
+    if (adminBtn) adminBtn.style.display = state.userType === 'teacher' ? 'inline-flex' : 'none';
   }
 
   async function syncUserClassFromDb() {
@@ -554,6 +604,7 @@
   function init() {
     window.recordQuestionAttempt = recordQuestionAttempt;
     window.startMistakeReview = startMistakeReview;
+    window.showMissedAdmin = showMissedAdmin;
     window.startExamReview = startExamReview;
     window.showCertificate = showCertificate;
     window.onboardingNext = onboardingNext;
@@ -569,7 +620,8 @@
       syncWrongQuestionsFromDb,
       pullTierProgressFromCloud: () => (typeof pullTierProgressFromCloud === 'function' ? pullTierProgressFromCloud() : Promise.resolve(false)),
       openAdmin: () => {
-        if (typeof showLeaderboard === 'function') showLeaderboard();
+        if (state.userType === 'teacher') showMissedAdmin();
+        else if (typeof showLeaderboard === 'function') showLeaderboard();
       },
     };
   }

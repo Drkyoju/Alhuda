@@ -3103,6 +3103,27 @@
       border-color: rgba(255,255,255,0.4);
       box-shadow: 0 8px 28px rgba(201, 169, 98, 0.3);
     }
+    .missed-admin-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .missed-admin-list li {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-soft, rgba(22, 56, 40, 0.06));
+      text-align: right;
+    }
+    .missed-admin-list .ma-rank { font-weight: 900; color: var(--emerald-dark, #163828); }
+    .missed-admin-list .ma-q { font-weight: 800; line-height: 1.6; }
+    .missed-admin-list .ma-meta { font-size: 0.82em; font-weight: 700; opacity: 0.8; }
+    .missed-admin-empty { font-weight: 700; line-height: 1.7; }
 
     .daily-banner {
       background: linear-gradient(135deg, var(--gold-glow), var(--ivory));
@@ -3505,6 +3526,11 @@
       display: flex;
       align-items: center;
       gap: 14px;
+      font: inherit;
+      text-align: right;
+      cursor: pointer;
+      border: none;
+      appearance: none;
     }
     .daily-mission .dm-icon { font-size: 2em; flex-shrink: 0; }
     .daily-mission .dm-body { flex: 1; text-align: right; }

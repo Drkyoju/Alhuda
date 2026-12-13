@@ -296,7 +296,7 @@ function saveProgress(p) {
   }
 }
 function getDefaultProgress() {
-  return { xp: 0, dailyStreak: 0, lastPlayDate: '', totalGames: 0, totalCorrect: 0, bestStreak: 0, bestScore: 0, completedStages: {}, stageProgress: {}, badges: [], bookProgress: { tawheed: { answered: 0, correct: 0 }, usool: { answered: 0, correct: 0 }, nawawi: { answered: 0, correct: 0 } }, wrongQuestionIds: [], wrongCounts: {}, gameHistory: [], classId: null, classCode: '', className: '', dailyMissionDate: '', dailyMissionDone: false };
+  return { xp: 0, dailyStreak: 0, lastPlayDate: '', totalGames: 0, totalCorrect: 0, bestStreak: 0, bestScore: 0, completedStages: {}, stageProgress: {}, badges: [], bookProgress: { tawheed: { answered: 0, correct: 0 }, usool: { answered: 0, correct: 0 }, nawawi: { answered: 0, correct: 0 } }, wrongQuestionIds: [], wrongCounts: {}, gameHistory: [], classId: null, classCode: '', className: '', dailyMissionDate: '', dailyMissionDone: false, dailySetDate: '', dailySetDone: false };
 }
 function ensureProgress() {
   const raw = getProgress();
@@ -610,6 +610,10 @@ async function pushTierProgressToCloud() {
     bestScore: p.bestScore || 0,
     dailyStreak: p.dailyStreak || 0,
     lastPlayDate: p.lastPlayDate || '',
+    dailySetDate: p.dailySetDate || '',
+    dailySetDone: !!p.dailySetDone,
+    dailyMissionDate: p.dailyMissionDate || '',
+    dailyMissionDone: !!p.dailyMissionDone,
   };
   try {
     const { error } = await client.auth.updateUser({
@@ -641,6 +645,13 @@ function mergeRemoteBackup(remote) {
   next.bestScore = takeMax(p.bestScore, remote.bestScore);
   next.dailyStreak = takeMax(p.dailyStreak, remote.dailyStreak);
   if ((remote.lastPlayDate || '') > (p.lastPlayDate || '')) next.lastPlayDate = remote.lastPlayDate;
+  const todayKey = localDateKey();
+  if ((p.dailySetDate === todayKey && p.dailySetDone) || (remote.dailySetDate === todayKey && remote.dailySetDone)) {
+    next.dailySetDate = todayKey;
+    next.dailySetDone = true;
+    next.dailyMissionDate = todayKey;
+    next.dailyMissionDone = true;
+  }
   next.badges = [...new Set([...(p.badges || []), ...(remote.badges || [])])];
   next.wrongCounts = { ...(p.wrongCounts || {}) };
   for (const [id, n] of Object.entries(remote.wrongCounts || {})) {
@@ -667,6 +678,8 @@ function mergeRemoteBackup(remote) {
     && next.totalCorrect === p.totalCorrect
     && next.bestScore === p.bestScore
     && next.badges.length === (p.badges || []).length
+    && next.dailySetDate === (p.dailySetDate || '')
+    && !!next.dailySetDone === !!p.dailySetDone
     && JSON.stringify(next.wrongCounts) === JSON.stringify(p.wrongCounts || {});
   if (!same) {
     saveProgress(next);
@@ -687,6 +700,7 @@ async function pullTierProgressFromCloud() {
     let changed = false;
     if (remoteBackup) changed = mergeRemoteBackup(remoteBackup) || changed;
     else if (remoteTier) changed = mergeRemoteStageProgress(remoteTier) || changed;
+    changed = (await pullScoreRowsFromCloud()) || changed;
     if (changed) {
       updateLevelCounts();
       if (typeof updateStagePickerUI === 'function') updateStagePickerUI();
@@ -699,6 +713,62 @@ async function pullTierProgressFromCloud() {
     console.warn('tier cloud pull:', e);
     return false;
   }
+}
+
+/** Merge this student's scores and book totals from Supabase. Same name → same user. */
+async function pullScoreRowsFromCloud() {
+  const uid = state.user?.id;
+  if (!uid || String(uid).startsWith('local-')) return false;
+  const client = typeof getDb === 'function' ? getDb() : null;
+  if (!client?.from) return false;
+  let changed = false;
+  try {
+    const { data: rows, count, error } = await client.from('scores')
+      .select('score', { count: 'exact' })
+      .eq('user_id', uid)
+      .order('score', { ascending: false })
+      .limit(200);
+    if (!error && rows?.length) {
+      const p = ensureProgress();
+      const best = rows.reduce((m, r) => Math.max(m, Number(r.score) || 0), 0);
+      const games = typeof count === 'number' ? count : rows.length;
+      if (best > (p.bestScore || 0) || games > (p.totalGames || 0)) {
+        p.bestScore = Math.max(p.bestScore || 0, best);
+        p.totalGames = Math.max(p.totalGames || 0, games);
+        saveProgress(p);
+        changed = true;
+      }
+    }
+  } catch (e) {
+    console.warn('score pull:', e);
+  }
+  try {
+    const { data: books, error } = await client.from('book_progress')
+      .select('book,answered,correct')
+      .eq('user_id', uid);
+    if (!error && books?.length) {
+      const p = ensureProgress();
+      let bookChanged = false;
+      for (const row of books) {
+        if (!QUESTION_BOOKS.includes(row.book)) continue;
+        const local = p.bookProgress?.[row.book] || { answered: 0, correct: 0 };
+        const answered = Math.max(Number(local.answered) || 0, Number(row.answered) || 0);
+        const correct = Math.max(Number(local.correct) || 0, Number(row.correct) || 0);
+        if (answered !== (Number(local.answered) || 0) || correct !== (Number(local.correct) || 0)) {
+          if (!p.bookProgress) p.bookProgress = {};
+          p.bookProgress[row.book] = { answered, correct };
+          bookChanged = true;
+        }
+      }
+      if (bookChanged) {
+        saveProgress(p);
+        changed = true;
+      }
+    }
+  } catch (e) {
+    console.warn('book progress pull:', e);
+  }
+  return changed;
 }
 
 function syncStageCompletion(stageNum) {
@@ -1011,6 +1081,16 @@ function updateStageGameBadge() {
   const el = document.getElementById('stage-game-badge');
   if (!el || state.homeworkId || state.useManualRange) {
     if (el) el.style.display = 'none';
+    return;
+  }
+  if (state.dailySetMode) {
+    el.style.display = '';
+    el.textContent = '📅 أسئلة اليوم';
+    return;
+  }
+  if (state.replayMode) {
+    el.style.display = '';
+    el.textContent = '🔁 إعادة الأخطاء';
     return;
   }
   if (!LEVEL_FLOW.includes(state.level)) {
@@ -1640,12 +1720,12 @@ function updateDailyMission() {
     p.dailyMissionDone = false;
     saveProgress(p);
   }
-  const done = !!p.dailyMissionDone;
+  const done = p.dailySetDate === today && !!p.dailySetDone;
   el.classList.toggle('done', done);
-  el.querySelector('.dm-icon').textContent = done ? '🏆' : '🎯';
-  el.querySelector('.dm-sub').textContent = done ? 'عد/ي غداً لمهمة جديدة ✨' : 'أكمِل/ي جولة واحدة على الأقل';
-  el.querySelector('.dm-title').textContent = done ? 'أتممتَ/ِ مهمة اليوم!' : 'مهمة اليوم';
-  el.querySelector('.dm-check').textContent = done ? '✓' : '0/1';
+  el.querySelector('.dm-icon').textContent = done ? '🏆' : '📅';
+  el.querySelector('.dm-sub').textContent = done ? 'عد/ي غداً لخمسة أسئلة جديدة ✨' : 'خمسة أسئلة ثابتة لهذا اليوم';
+  el.querySelector('.dm-title').textContent = done ? 'أتممتَ/ِ أسئلة اليوم!' : 'أسئلة اليوم';
+  el.querySelector('.dm-check').textContent = done ? '✓' : '0/5';
 }
 function updateTopbarStats() {
   const xpChip = document.getElementById('topbar-xp');
@@ -6089,6 +6169,8 @@ function persistGameSession() {
       trainingMode: !!trainingMode,
       questionIds,
       wrongLog: slimWrongLog(state.wrongLog),
+      dailySetMode: !!state.dailySetMode,
+      replayMode: !!state.replayMode,
     }));
     try { sessionStorage.removeItem(GAME_RESUME_KEY); } catch (e) {}
   } catch (e) {}
@@ -6145,6 +6227,10 @@ async function tryRestoreGameSession() {
   state.total = data.total || qs.length;
   state.wrongLog = rehydrateWrongLog(data.wrongLog, qs);
   state.answered = false;
+  state.dailySetMode = !!data.dailySetMode;
+  state.replayMode = !!data.replayMode;
+  state.customRound = false;
+  state.customQuestions = null;
   trainingMode = !!data.trainingMode;
   document.getElementById('training-bar').style.display = trainingMode ? 'block' : 'none';
   show('game');
@@ -6593,6 +6679,9 @@ function parseChallengePayload(raw) {
 }
 
 function getQuestionsForGame() {
+  if (state.customRound && Array.isArray(state.customQuestions) && state.customQuestions.length) {
+    return dedupeQuestionList(state.customQuestions);
+  }
   const stageQs = getQuestionsForStageGame();
   if (stageQs !== null) return stageQs;
 
@@ -6843,21 +6932,23 @@ async function doLogin() {
     const isLocal = !!data.local || String(data.user.id || '').startsWith('local-');
     if (!isLocal) {
       try {
-        const { data: existing } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
+        const { data: existing } = await db.from('profiles').select('name,role').eq('id', data.user.id).maybeSingle();
         let profileErr;
+        const keptRole = existing?.role === 'teacher' ? 'teacher' : 'student';
         if (existing) {
-          ({ error: profileErr } = await db.from('profiles').update({ name, role: 'student' }).eq('id', data.user.id));
+          ({ error: profileErr } = await db.from('profiles').update({ name }).eq('id', data.user.id));
         } else {
           ({ error: profileErr } = await db.from('profiles').upsert({ id: data.user.id, name, role: 'student' }));
         }
         if (profileErr) console.warn('profile save:', profileErr.message);
+        state.userType = keptRole;
       } catch (e) {
         console.warn('profile save skipped:', e);
       }
     }
 
     state.user = data.user;
-    state.userType = 'student';
+    if (isLocal || state.userType !== 'teacher') state.userType = 'student';
     state.userName = name;
     state.userEmail = '';
     localStorage.setItem('savedName', name);
@@ -7001,6 +7092,10 @@ function updateBookButtons() {
 }
 async function startCountdown() {
   if (countdownTimer) return;
+  state.customRound = false;
+  state.customQuestions = null;
+  state.dailySetMode = false;
+  state.replayMode = false;
   unlockTtsAudio();
   if (isRealGameLocked()) {
     showRealGameLockedAlert();
@@ -7067,6 +7162,8 @@ function startGame() {
   // Ensure full iʿrāb map is loading before first question speech.
   void ensureSpeechMapsLoaded();
   state.questions = getQuestionsForGame();
+  state.customRound = false;
+  state.customQuestions = null;
   if (state.questions.length === 0) { showAlert('لا توجد أسئلة لهذا الاختيار.'); return; }
   if (!state.useManualRange && !state.homeworkId) {
     // qFrom set by getQuestionsForStageGame
@@ -7360,7 +7457,7 @@ function pick(btn, isOk) {
 
 function updateReviewButtons() {
   const show = state.wrongLog.length > 0;
-  ['btn-review-mistakes', 'btn-review-mistakes-go'].forEach(id => {
+  ['btn-review-mistakes', 'btn-review-mistakes-go', 'btn-replay-wrongs', 'btn-replay-wrongs-go'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = show ? 'inline-block' : 'none';
   });
@@ -7448,10 +7545,84 @@ function revealAnswer() {
   document.getElementById('show-answer-btn').style.display = 'none';
 }
 
+const DAILY_SET_SIZE = 5;
+
+function dailySetSeed(dateKey) {
+  let s = 20261213;
+  const str = String(dateKey || '');
+  for (let i = 0; i < str.length; i++) s = (s * 33 + str.charCodeAt(i)) >>> 0;
+  return s || 1;
+}
+
+function getDailyQuestionSet(dateKey = localDateKey()) {
+  const pool = getAllQuestions('merge3');
+  if (!pool.length) return [];
+  return seededShuffle(pool, dailySetSeed(dateKey)).slice(0, Math.min(DAILY_SET_SIZE, pool.length));
+}
+
+function beginCustomRound(questions, opts = {}) {
+  const qs = dedupeQuestionList((questions || []).filter(Boolean));
+  if (!qs.length) {
+    showAlert(opts.emptyMessage || 'لا توجد أسئلة');
+    return;
+  }
+  state.customQuestions = qs;
+  state.customRound = true;
+  state.dailySetMode = !!opts.dailySet;
+  state.replayMode = !!opts.replay;
+  state.book = opts.book || 'merge3';
+  state.level = opts.level || 'all';
+  state.homeworkId = null;
+  state.useManualRange = false;
+  state.stageReviewMode = false;
+  state.qFrom = 1;
+  clearCountdown();
+  startGame();
+}
+
+async function startDailySet() {
+  if (isRealGameLocked()) {
+    showRealGameLockedAlert();
+    return;
+  }
+  try {
+    await ensureBooksLoaded(['tawheed', 'usool', 'nawawi']);
+  } catch (e) {
+    showAlert('تعذّر تحميل أسئلة اليوم');
+    return;
+  }
+  const qs = getDailyQuestionSet();
+  beginCustomRound(qs, {
+    book: 'merge3',
+    level: 'all',
+    dailySet: true,
+    emptyMessage: 'لا توجد أسئلة لليوم',
+  });
+}
+
+function startWrongReplay(ids) {
+  const list = Array.isArray(ids) && ids.length
+    ? ids
+    : (ensureProgress().wrongQuestionIds || []);
+  const qs = resolveQuestionsByIds(list).slice(0, 20);
+  beginCustomRound(qs, {
+    book: 'merge3',
+    level: 'all',
+    replay: true,
+    emptyMessage: 'لا توجد أسئلة خاطئة لإعادتها',
+  });
+}
+
+function replaySessionWrongs() {
+  const ids = (state.wrongLog || []).map((w) => w.q?.id).filter(Boolean);
+  startWrongReplay(ids);
+}
+
 async function endGame() {
   if (state.gameEnded) return;
   state.gameEnded = true;
   state.gameEnding = true;
+  const finishedDailySet = !!state.dailySetMode && !trainingMode;
   clearTimeout(gameEndTimer);
   setFeedbackPanelOpen(false);
   clearGameSession();
@@ -7468,6 +7639,13 @@ async function endGame() {
     if (state.score > (p.bestScore || 0)) p.bestScore = state.score;
     if (pct >= 0.5) {
       unlockBadge('stage_clear');
+    }
+    if (finishedDailySet) {
+      const today = localDateKey();
+      p.dailySetDate = today;
+      p.dailySetDone = true;
+      p.dailyMissionDate = today;
+      p.dailyMissionDone = true;
     }
     saveProgress(p);
   }
@@ -7550,6 +7728,10 @@ async function endGame() {
     show('results');
   }
 
+  state.dailySetMode = false;
+  state.replayMode = false;
+  state.customRound = false;
+  state.customQuestions = null;
   if (window.AlhudaPlatform?.onGameEndHook) await AlhudaPlatform.onGameEndHook();
 }
 
@@ -7991,12 +8173,12 @@ async function restoreSession() {
     const { data: { session } } = await client.auth.getSession();
     if (!session?.user) return false;
     const { data: profile, error } = await client.from('profiles').select('name,role').eq('id', session.user.id).maybeSingle();
-    if (error || !profile || profile.role !== 'student') {
+    if (error || !profile || (profile.role !== 'student' && profile.role !== 'teacher')) {
       await client.auth.signOut().catch(() => {});
       return false;
     }
     state.user = session.user;
-    state.userType = 'student';
+    state.userType = profile.role === 'teacher' ? 'teacher' : 'student';
     state.userName = profile.name || localStorage.getItem('savedName') || DEFAULT_PLAYER;
     const savedName = localStorage.getItem('savedName');
     if (savedName && profile.name && profile.name !== savedName) {
