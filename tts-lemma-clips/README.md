@@ -1,7 +1,7 @@
 # Lemma TTS clips (Whisper-verified)
 
 Pre-recorded MP3s for short lemmas where live Fish is unreliable.
-`dhubab.mp3`, `la_darara.mp3`, and `sah.mp3` (صح) are «صوت عربي فصيح» (`s3-pro`). The other files are still «راوٍ عربي حكيم».
+Every file is «صوت عربي فصيح» (`s3-pro`, `7f6ed586aa064506b2d1a5ab0d071727`).
 **v322 fidelity:** spoken/transcript bare words must match the written UI phrase
 (tashkeel / spacing / NFC only — no «أعني…», «الذال ثم…», «حشرة…» pads).
 
