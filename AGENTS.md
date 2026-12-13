@@ -6,7 +6,7 @@ Vanilla JS Arabic RTL quiz PWA + CranL (Node/`server.mjs`) + Supabase.
 **Ops docs:** `README_CRANL.md`
 
 **Deploy:** push `main` → CranL via `deploy-cranl.yml` (and/or CranL GitHub integration).  
-Cloudflare Workers removed — do not revive `archive/cloudflare/` deploy unless the user explicitly requests it.
+Cloudflare Workers was removed and is not in this repo. Do not add a Workers deploy.
 
 ## Tech stack
 - Frontend: plain HTML/CSS/JS (no framework, no bundler). ES2020+.
@@ -19,7 +19,6 @@ Cloudflare Workers removed — do not revive `archive/cloudflare/` deploy unless
 - `index.html`, `styles.css`, `kids-ui.css`, `app.js`, `auth.js`, `platform.js`, `enhancements.js`
 - `fish-audio-tts.js`, `allah-irab.js`, `speech-diacritics-*.js`
 - `server.mjs` + `Dockerfile` — CranL production path
-- `archive/cloudflare/` — deprecated Worker + wrangler (do not deploy)
 - `tts-baked/` — empty on purpose (old narrator clips removed; gitignored `*.mp3`)
 - `tests/` — Playwright smoke / a11y / e2e / api-live / tts-order
 - `scripts/` — optional bake TTS, bump version, citation/diacritics pipelines

@@ -95,7 +95,7 @@ Push to `main` → GitHub Actions → Playwright smoke → CranL deploy (`deploy
 npm run bump:version  # bump SW cache + app.js?v=
 ```
 
-Cloudflare Workers was removed (2026-08-09). Archived under `archive/cloudflare/`.
+Cloudflare Workers was removed (2026-08-09). This repo has no Workers config or deploy.
 
 Pull requests are expected to pass smoke, accessibility, and login E2E checks
 before merge. Dependency-only updates should also be reviewed for the CranL

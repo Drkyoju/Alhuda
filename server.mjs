@@ -1,5 +1,5 @@
 /**
- * CranL / Docker production server (sole host). Historical CF Worker: archive/cloudflare/worker.js.
+ * CranL / Docker production server (sole host).
  * Serves the static SPA + critical API routes (Fish TTS, Quran, student-creds).
  */
 import crypto from 'node:crypto';

@@ -8,7 +8,7 @@
 |--------|--------|--------|
 | **CranL (الإنتاج)** | https://alhuda-zi6bbd.cranl.net/ | المضيف الوحيد — TTS / قرآن / student-creds / Supabase |
 
-**Cloudflare Workers حُذف نهائياً (2026-08-09).** لا يوجد نشر عبر Wrangler. الأرشيف في `archive/cloudflare/`.
+**Cloudflare Workers حُذف نهائياً (2026-08-09).** لا يوجد نشر عبر Wrangler، ولا ملفات Workers في المستودع.
 
 ---
 
@@ -23,7 +23,7 @@
 2. **أسرار CranL (في الواجهة، ليست في Git):**
    - `FISH_API_KEY` · `AUTH_NAME_PEPPER` (صوت الدرس مقفول في `fish-audio-tts.js`: «صوت عربي فصيح»)
 3. **Supabase:** العميل يستخدم `SUPABASE_URL` + مفتاح anon داخل `app.js` (RLS).
-4. **CI:** `.github/workflows/deploy-cranl.yml` فقط للنشر. سير عمل Cloudflare مُعطّل ومؤرشف.
+4. **CI:** `.github/workflows/deploy-cranl.yml` فقط للنشر. لا يوجد سير عمل لـ Cloudflare.
 5. **اختبارات:** `npm run test:api:cranl`
 
 ### تحقق سريع
@@ -70,5 +70,5 @@ cranl apps deploy <CRANL_APP_ID>
 ## English (short)
 
 **Sole host:** https://alhuda-zi6bbd.cranl.net/  
-**Cloudflare Workers:** permanently removed; see `archive/cloudflare/`.  
+**Cloudflare Workers:** permanently removed. This repo has no Workers config or deploy.  
 **GH deploy:** `deploy-cranl.yml` only. Secrets: `CRANL_API_KEY`, `CRANL_APP_ID`.
