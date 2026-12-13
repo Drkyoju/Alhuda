@@ -1,6 +1,5 @@
-# CranL image — static SPA + Node API (production target after CF cutover).
-# Staging URL: https://alhuda-zi6bbd.cranl.net
-# Cloudflare Workers remains parallel until cutover checklist is green.
+# CranL image — static SPA + Node API. Sole production host.
+# Live: https://alhuda-zi6bbd.cranl.net
 # Docs: https://docs.cranl.com/platform/applications.html#configuring-a-dockerfile
 
 FROM node:20-alpine
