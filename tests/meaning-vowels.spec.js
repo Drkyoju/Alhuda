@@ -37,6 +37,7 @@ test('vowels that change the word stay the word the student reads', async ({ pag
         fast: fixMeaningChangingVowels('صَوْمٌ رَمَضَانَ'),
         seventy: fixMeaningChangingVowels('فِي حَدِيثٍ السَّبْعِينَ'),
         shafa: fixMeaningChangingVowels('شَفَاعَةٌ النَّبِيِّ'),
+        qadi: fixMeaningChangingVowels('كِتَابٌ الْقَاضِي'),
       },
       ilm: paint('17d8ac53'),
       knowledge: paint('3e9ff1c7'),
@@ -64,6 +65,7 @@ test('vowels that change the word stay the word the student reads', async ({ pag
   expect(shown.kept.fast).toBe('صَوْمُ رَمَضَانَ');
   expect(shown.kept.seventy).toBe('فِي حَدِيثِ السَّبْعِينَ');
   expect(shown.kept.shafa).toBe('شَفَاعَةُ النَّبِيِّ');
+  expect(shown.kept.qadi).toBe('كِتَابُ الْقَاضِي');
 
   expect(shown.ilm.q).toContain('عِلْمُ مَنَازِلِ');
   expect(shown.ilm.q).not.toContain('عَلَّمَ');

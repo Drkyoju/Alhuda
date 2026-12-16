@@ -5439,8 +5439,8 @@ function fixMeaningChangingVowels(text) {
       if (bare === 'رجل' || bare === 'أحد' || bare === 'شيء') return m;
       const short = { '\u064B': '\u064E', '\u064C': '\u064F', '\u064D': '\u0650' }[tanwin];
       const nextBare = next.replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآٱ]/g, 'ا');
-      // Nisba adjectives (مالكٍ الأشعري، شرفٍ النووي) are not idafa. النبي is a noun.
-      if (/ي$/.test(nextBare) && !['النبي', 'الذي', 'التي', 'الذين', 'اللاتي'].includes(nextBare)) return m;
+      // These two are nisba adjectives in the bank (مالكٍ الأشعري، شرفٍ النووي), not idafa.
+      if (nextBare === 'الاشعري' || nextBare === 'النووي') return m;
       let fixedNext = next;
       if (!['الله', 'التي', 'الذي', 'الذين', 'اللاتي'].includes(nextBare)) {
         fixedNext = next.replace(/([\u0621-\u064A\u0671](?:\u0651)?)[\u064F]$/, '$1\u0650');
