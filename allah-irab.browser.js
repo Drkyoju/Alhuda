@@ -182,6 +182,18 @@ function allahFormForContext(before) {
   if (/ي[\u064F]ع[\u064B-\u065F\u0670]*ب[\u064B-\u065F\u0670]*د[\u064B-\u065F\u0670]*\s*$/u.test(raw.trimEnd())) {
     return ALLAH_NOM;
   }
+  // Verb أَمَرَ (fatha on م) → الله فاعل مرفوع. Noun أَمْر (sukun on م) stays إضافة/مجرور.
+  // Strip-harakat would hide that and put a kasra on the subject («أَمَرَ اللَّهِ»).
+  {
+    const marked = raw.trim().split(/\s+/).filter(Boolean).pop() || '';
+    const letters = stripHarakat(marked);
+    if ((letters === 'أمر' || letters === 'امر')
+      && !/م\u0652/.test(marked)
+      && /م\u064E/.test(marked)
+      && /ر\u064E/.test(marked)) {
+      return ALLAH_NOM;
+    }
+  }
   const lastRaw = bare.split(/\s+/).filter(Boolean).pop() || '';
   const last = stripArabicProclitics(lastRaw);
   // Prefixed preposition+الله already handled elsewhere; bare «في/من/إلى…» → مجرور

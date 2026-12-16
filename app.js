@@ -1779,11 +1779,11 @@ function updateWelcomeGamification() {
   try { last = JSON.parse(localStorage.getItem('lastStats') || '{}'); } catch { last = {}; }
   const info = getLevelInfo(p.xp || 0);
   document.getElementById('level-title').textContent = info.title;
-  document.getElementById('level-xp-text').textContent = (p.xp || 0) + (info.nextMin ? ' / ' + info.nextMin : '') + ' نقطة خبرة';
+  document.getElementById('level-xp-text').textContent = arabicNum(p.xp || 0) + (info.nextMin ? ' / ' + arabicNum(info.nextMin) : '') + ' نقطة خبرة';
   document.getElementById('xp-bar-fill').style.width = info.pct + '%';
-  document.getElementById('stat-stars').textContent = last.score || 0;
-  document.getElementById('stat-xp').textContent = p.xp || 0;
-  document.getElementById('stat-games').textContent = p.totalGames || 0;
+  document.getElementById('stat-stars').textContent = arabicNum(last.score || 0);
+  document.getElementById('stat-xp').textContent = arabicNum(p.xp || 0);
+  document.getElementById('stat-games').textContent = arabicNum(p.totalGames || 0);
   updateDailyMission();
   updateBookProgress();
   updateTopbarStats();
@@ -2950,6 +2950,7 @@ function scrubSpeechDiacriticsNoise(text) {
   for (const [a, b] of prep) s = s.split(a).join(b);
   // tatweel
   s = s.replace(/\u0640+/g, '');
+  s = fixMeaningChangingVowels(s);
   return s.replace(/\s+/g, ' ').trim();
 }
 
@@ -5362,6 +5363,43 @@ function getCorrectAnswerText(q) {
   return speechPart(q, `a${q.c}`, raw) || raw;
 }
 
+/**
+ * Vowels that change the word, not just the case of a fitting dictionary form.
+ * Runs after the speech map and after الله iʿrāb, on screen and in speech.
+ * «من أمر» = part of the affair. «كم عمر» = age. «أمر الرسول» = his command.
+ * النبي / الله take a damma when they are the subject.
+ */
+function fixMeaningChangingVowels(text) {
+  let t = String(text || '');
+  if (!t) return t;
+  // اللهو was stored as Allah + waw: kasra on ه, then sukun or another kasra, then و.
+  t = t.replace(/ل\u0651\u064Eه\u0650(?:\u0652|\u0650)و/g, 'ل\u0651\u064Eه\u0652و');
+  // «من أمر:» is مِنْ أَمْرِ (the affair), not مَنْ أَمَرَ (who commanded).
+  t = t.replace(/مَنْ\s+أَمَرَ(?=\s*[:：]|$)/g, 'مِنْ أَمْرِ');
+  t = t.replace(/مِنْ\s+أَمَرَ(?=\s*[:：]|$)/g, 'مِنْ أَمْرِ');
+  t = t.replace(/(^|[^\u0621-\u064A\u0671])من\s+أمر(?=\s*[:：]|$)/g, '$1مِنْ أَمْرِ');
+  // «كم عمر النبي» is age (عُمْرُ), not the name عُمَرَ. النبي stays genitive: idafa.
+  t = t.replace(/كَمْ\s+عُمَرَ/g, 'كَمْ عُمْرُ');
+  t = t.replace(/كَمْ\s+عُمَرُ/g, 'كَمْ عُمْرُ');
+  t = t.replace(/(^|[^\u0621-\u064A\u0671])كم\s+عمر(?=\s|$|[؟?])/g, '$1كَمْ عُمْرُ');
+  // «أمر الرسول» + genitive الرسول is the noun أَمْرِ, not the verb أَمَرَ.
+  t = t.replace(/أَمَرَ(\s+)الر(?:\u0651\u064E|\u064E\u0651)سُولِ/g, 'أَمْرِ$1الرَّسُولِ');
+  t = t.replace(/أَمَرَ(\s+)الرَّسُولِ/g, 'أَمْرِ$1الرَّسُولِ');
+  // Subject الله after the verb أَمَرَ / خَلَقَ / قَالَ / لَعَنَ — damma, not kasra.
+  t = t.replace(/(أَمَرَ|خَلَقَ|قَالَ|لَعَنَ)(\s+)الل\u0651\u064Eه\u0650/g, '$1$2الل\u0651\u064Eه\u064F');
+  // «من الواجبات» is the preposition, not «who».
+  t = t.replace(/مَنْ(\s+)الْوَاجِبَاتِ/g, 'مِنَ$1الْوَاجِبَاتِ');
+  t = t.replace(/مَنْ(\s+)الواجبات/g, 'مِنَ$1الْوَاجِبَاتِ');
+  // النبيِّ after a verb, or before عاش/قال, is the subject → النَّبِيُّ.
+  const nabiGen = 'الن(?:\\u0651)?(?:\\u064E)?ب\\u0650ي(?:\\u0651)?\\u0650';
+  const nabiNom = 'الن\u0651\u064Eب\u0650ي\u0651\u064F';
+  const verbBefore = 'قَالَهَا|قالها|أَرْسَلَ|أرسل|خَشِيَهُ|خشيه|خَشِيَ|خشي|بَعَثَهُ|بَعَثَ|نَهَى|شَبَّهَ|جَاءَ|أَمَرَ';
+  t = t.replace(new RegExp(`(${verbBefore})(\\s+)${nabiGen}`, 'g'), `$1$2${nabiNom}`);
+  const verbAfter = 'عَاشَ|عاش|قَالَ|قال|أَرْسَلَ|أرسل|بَعَثَ|بعث|جَاءَ|جاء';
+  t = t.replace(new RegExp(`${nabiGen}(\\s+ﷺ)?(\\s+)(${verbAfter})`, 'g'), `${nabiNom}$1$2$3`);
+  return t;
+}
+
 /** Visible label — prefer curated tashkeel (speech map) so shadda / رُكْنَا / نبياً render. */
 function displayFieldText(q, field, raw) {
   const src = String(raw || '');
@@ -5384,6 +5422,7 @@ function normalizeArabicDisplayMarks(s) {
   if (typeof window !== 'undefined' && typeof window.fixAllahIrabInText === 'function') {
     try { t = window.fixAllahIrabInText(t); } catch { /* keep */ }
   }
+  t = fixMeaningChangingVowels(t);
   return t;
 }
 
@@ -7962,7 +8001,7 @@ async function fetchNameMap(userIds) {
 
 function formatTopLeaderLine(entry) {
   if (!entry) return 'لا أحد بعد — كن/ي الأول/ة! 🌟';
-  return `🥇 ${entry.name} — ⭐${entry.score} (${entry.games} لعبة)`;
+  return `🥇 ${entry.name} — ⭐${arabicNum(entry.score)} (${arabicNum(entry.games)} لعبة)`;
 }
 
 async function updateTopLeaderPreview(forceRefresh) {
@@ -8011,11 +8050,13 @@ function renderLeaderboardList(ranked, nameMap) {
   }
   let myRank = 0;
   if (state.user) myRank = ranked.findIndex(s => s.user_id === state.user.id) + 1;
-  const rankHtml = myRank > 0 ? `<div class="rank-badge">🏅 ترتيبك: #${myRank}</div>` : '';
+  const rankHtml = myRank > 0 ? `<div class="rank-badge">🏅 ترتيبك: #${arabicNum(myRank)}</div>` : '';
   list.innerHTML = rankHtml + ranked.slice(0, 30).map((s, i) => {
     const isYou = state.user && s.user_id === state.user.id;
     const name = nameMap[s.user_id] || s.name || 'مجهول';
-    return `<div class="lb-row ${i===0?'top1':i===1?'top2':i===2?'top3':''}${isYou?' lb-you':''}"><span class="lb-rank">${i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)}</span><span class="lb-name">${escapeHtml(name)}${isYou?' (أنت)':''}</span><span class="lb-score">⭐${s.score}${s.games ? ' <small style="opacity:0.7">(' + s.games + ')</small>' : ''}</span></div>`;
+    const rankLabel = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : arabicNum(i + 1);
+    const games = s.games ? ' <small style="opacity:0.7">(' + arabicNum(s.games) + ')</small>' : '';
+    return `<div class="lb-row ${i===0?'top1':i===1?'top2':i===2?'top3':''}${isYou?' lb-you':''}"><span class="lb-rank">${rankLabel}</span><span class="lb-name">${escapeHtml(name)}${isYou?' (أنت)':''}</span><span class="lb-score">⭐${arabicNum(s.score)}${games}</span></div>`;
   }).join('');
 }
 
