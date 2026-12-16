@@ -31,6 +31,12 @@ test('vowels that change the word stay the word the student reads', async ({ pag
         intend: fixMeaningChangingVowels('مَنْ هَمَّ بِحَسَنَةٍ'),
         angel: fixMeaningChangingVowels('الرِّيحُ مَلَكٌ'),
         created: fixMeaningChangingVowels('خَلَقَ اللَّهُ'),
+        ashari: fixMeaningChangingVowels('حَدِيثُ أَبِي مَالِكٍ الْأَشْعَرِيِّ'),
+        nawawi: fixMeaningChangingVowels('يَحْيَى بْنُ شَرَفٍ النَّوَوِيِّ'),
+        abd: fixMeaningChangingVowels('مُحَمَّدٍ بْنُ عَبْدٌ الْوَهَّابِ'),
+        fast: fixMeaningChangingVowels('صَوْمٌ رَمَضَانَ'),
+        seventy: fixMeaningChangingVowels('فِي حَدِيثٍ السَّبْعِينَ'),
+        shafa: fixMeaningChangingVowels('شَفَاعَةٌ النَّبِيِّ'),
       },
       ilm: paint('17d8ac53'),
       knowledge: paint('3e9ff1c7'),
@@ -52,6 +58,12 @@ test('vowels that change the word stay the word the student reads', async ({ pag
   expect(shown.kept.intend).toBe('مَنْ هَمَّ بِحَسَنَةٍ');
   expect(shown.kept.angel).toBe('الرِّيحُ مَلَكٌ');
   expect(shown.kept.created).toContain('خَلَقَ اللَّهُ');
+  expect(shown.kept.ashari).toBe('حَدِيثُ أَبِي مَالِكٍ الْأَشْعَرِيِّ');
+  expect(shown.kept.nawawi).toBe('يَحْيَى بْنُ شَرَفٍ النَّوَوِيِّ');
+  expect(shown.kept.abd).toBe('مُحَمَّدٍ بْنُ عَبْدِ الْوَهَّابِ');
+  expect(shown.kept.fast).toBe('صَوْمُ رَمَضَانَ');
+  expect(shown.kept.seventy).toBe('فِي حَدِيثِ السَّبْعِينَ');
+  expect(shown.kept.shafa).toBe('شَفَاعَةُ النَّبِيِّ');
 
   expect(shown.ilm.q).toContain('عِلْمُ مَنَازِلِ');
   expect(shown.ilm.q).not.toContain('عَلَّمَ');

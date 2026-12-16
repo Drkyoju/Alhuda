@@ -5424,8 +5424,10 @@ function fixMeaningChangingVowels(text) {
   t = t.replace(/دَخَلَ(\s+)النَّارِ/g, 'دَخَلَ$1النَّارَ');
   t = t.replace(/دَخَلَ(\s+)الْجَنَّةِ/g, 'دَخَلَ$1الْجَنَّةَ');
   t = t.replace(/يَدْخُلُونَ(\s+)الْجَنَّةِ/g, 'يَدْخُلُونَ$1الْجَنَّةَ');
-  // Names: عبد الله / عبد الوهاب / عبد المطلب take no tanwin.
-  t = t.replace(/(بْنُ|بْنِ)(\s+)عَبْدٌ(\s+)/g, 'بْنِ$2عَبْدِ$3');
+  // Names: عبد الله / عبد الوهاب / عبد المطلب take no tanwin. Keep the case on بن.
+  t = t.replace(/(بْنُ|بْنِ)(\s+)عَبْدٌ(\s+)/g, '$1$2عَبْدِ$3');
+  // «صوم رمضان» is idafa. The name رمضان does not start with ال, so the pass below misses it.
+  t = t.replace(/صَوْمٌ(\s+)رَمَضَانَ/g, 'صَوْمُ$1رَمَضَانَ');
   // Question stems the word map nunates in the middle of an idafa.
   t = t.replace(/أَنْوَاعٍ(\s+)التَّوْحِيدُ(\s+)ثَلَاثَةٍ/g, 'أَنْوَاعُ$1التَّوْحِيدِ$2ثَلَاثَةٌ');
   t = t.replace(/الْأَرْبَعُ(\s+)كَلِمَاتٍ(\s+)الَّتِي/g, 'الْأَرْبَعُ$1الْكَلِمَاتُ$2الَّتِي');
@@ -5437,6 +5439,8 @@ function fixMeaningChangingVowels(text) {
       if (bare === 'رجل' || bare === 'أحد' || bare === 'شيء') return m;
       const short = { '\u064B': '\u064E', '\u064C': '\u064F', '\u064D': '\u0650' }[tanwin];
       const nextBare = next.replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآٱ]/g, 'ا');
+      // Nisba adjectives (مالكٍ الأشعري، شرفٍ النووي) are not idafa. النبي is a noun.
+      if (/ي$/.test(nextBare) && !['النبي', 'الذي', 'التي', 'الذين', 'اللاتي'].includes(nextBare)) return m;
       let fixedNext = next;
       if (!['الله', 'التي', 'الذي', 'الذين', 'اللاتي'].includes(nextBare)) {
         fixedNext = next.replace(/([\u0621-\u064A\u0671](?:\u0651)?)[\u064F]$/, '$1\u0650');
