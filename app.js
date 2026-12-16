@@ -5367,7 +5367,9 @@ function getCorrectAnswerText(q) {
  * Vowels that change the word, not just the case of a fitting dictionary form.
  * Runs after the speech map and after الله iʿrāb, on screen and in speech.
  * «من أمر» = part of the affair. «كم عمر» = age. «أمر الرسول» = his command.
- * النبي / الله take a damma when they are the subject.
+ * «علم» before منازل / الغيب is knowledge. «خلق الإنسان» is the noun.
+ * «هم علماء» is the pronoun. «فإن لم» is the conditional. Tanwin does not
+ * start an idafa. النبي / الله take a damma when they are the subject.
  */
 function fixMeaningChangingVowels(text) {
   let t = String(text || '');
@@ -5390,12 +5392,79 @@ function fixMeaningChangingVowels(text) {
   // «من الواجبات» is the preposition, not «who».
   t = t.replace(/مَنْ(\s+)الْوَاجِبَاتِ/g, 'مِنَ$1الْوَاجِبَاتِ');
   t = t.replace(/مَنْ(\s+)الواجبات/g, 'مِنَ$1الْوَاجِبَاتِ');
-  // النبيِّ after a verb, or before عاش/قال, is the subject → النَّبِيُّ.
+  // Same «who» vowel on nouns that are not people.
+  t = t.replace(/مَنْ(\s+)الْحُمَّى/g, 'مِنَ$1الْحُمَّى');
+  t = t.replace(/مَنْ(\s+)صِفَات/g, 'مِنْ$1صِفَات');
+  // «في علم» / «علم منازل» / «علم الغيب» is knowledge, not the verb عَلَّمَ.
+  t = t.replace(/فِي(\s+)عَلَّمَ(?=\s*[:：]|\s+الْغَيْب|\s*$)/g, 'فِي$1عِلْمِ');
+  t = t.replace(/(^|[\s«"(])عَلَّمَ(\s+)مَنَازِلَ/g, '$1عِلْمُ$2مَنَازِلِ');
+  t = t.replace(/عَلَّمَ(\s+)الْغَيْبَ?(?=\s|[:：]|$)/g, 'عِلْمِ$1الْغَيْبِ');
+  // «يجمع خلق الإنسان» and «خلق مدبر» are the noun خَلْق, not the verb خَلَقَ.
+  t = t.replace(/خَلَقَ(\s+)الْإِنْسَانِ/g, 'خَلْقُ$1الْإِنْسَانِ');
+  t = t.replace(/يُجمع(\s+)خَلْقُ/g, 'يُجْمَعُ$1خَلْقُ');
+  t = t.replace(/خَلَقَ(\s+)مدبّر/g, 'خَلْقٌ$1مُدَبَّرٌ');
+  t = t.replace(/خَلَقَ(\s+)مُدَبَّرٌ?/g, 'خَلْقٌ$1مُدَبَّرٌ');
+  // «أمر مباح» is a matter. «ملك الملوك» is the king, not an angel.
+  t = t.replace(/أَمَرَ(\s+)مُبَاحٌ/g, 'أَمْرٌ$1مُبَاحٌ');
+  t = t.replace(/مَلَكٌ(\s+)ال?ملوك/g, 'مَلِكُ$1الْمُلُوكِ');
+  t = t.replace(/مَلَكٌ(\s+)الْمُلُوكِ?/g, 'مَلِكُ$1الْمُلُوكِ');
+  // «غير النبي اسم الرجل» is the verb غَيَّرَ (he changed the name).
+  t = t.replace(/غَيْرَ(\s+)النَّبِيِّ(\s+)اسْمٌ(\s+)الرَّجُلُ/g, 'غَيَّرَ$1النَّبِيُّ$2اسْمَ$3الرَّجُلِ');
+  // «هم علماء» is the pronoun. «من هم بحسنة» stays the verb هَمَّ.
+  t = t.replace(/هَمَّ(\s+)عُلَمَاءُ?/g, 'هُمْ$1عُلَمَاءُ');
+  t = t.replace(/فَإِنَّ(\s+)هَمَّ(\s+)/g, 'فَإِنْ$1هُمْ$2');
+  // «فإن لم» / «فإن صدق» are the conditional, not إِنَّ.
+  t = t.replace(/فَإِنَّ(?=\s+لَمْ)/g, 'فَإِنْ');
+  t = t.replace(/فَإِنَّ(?=\s+صَدَّقَ)/g, 'فَإِنْ');
+  // «قطعه وتلا» and the button «قطعه» are “he cut it”.
+  t = t.replace(/قَطْعِهِ(?=\s+وَتَلَا|\s*[.،]|$)/g, 'قَطَعَهُ');
+  t = t.replace(/فِي(\s+)يَدِ(\s+)رَجُلٌ/g, 'فِي$1يَدِ$2رَجُلٍ');
+  // Object of دخل / يدخلون is accusative.
+  t = t.replace(/دَخَلَ(\s+)رَجُلٌ(\s+)النَّارِ/g, 'دَخَلَ$1رَجُلٌ$2النَّارَ');
+  t = t.replace(/دَخَلَ(\s+)النَّارِ/g, 'دَخَلَ$1النَّارَ');
+  t = t.replace(/دَخَلَ(\s+)الْجَنَّةِ/g, 'دَخَلَ$1الْجَنَّةَ');
+  t = t.replace(/يَدْخُلُونَ(\s+)الْجَنَّةِ/g, 'يَدْخُلُونَ$1الْجَنَّةَ');
+  // Names: عبد الله / عبد الوهاب / عبد المطلب take no tanwin. Keep the case on بن.
+  t = t.replace(/(بْنُ|بْنِ)(\s+)عَبْدٌ(\s+)/g, '$1$2عَبْدِ$3');
+  // «صوم رمضان» is idafa. رمضان is a name, so it has no ال.
+  t = t.replace(/صَوْمٌ(\s+)رَمَضَانَ/g, 'صَوْمُ$1رَمَضَانَ');
+  // Question stems the word map nunates in the middle of an idafa.
+  t = t.replace(/أَنْوَاعٍ(\s+)التَّوْحِيدُ(\s+)ثَلَاثَةٍ/g, 'أَنْوَاعُ$1التَّوْحِيدِ$2ثَلَاثَةٌ');
+  t = t.replace(/الْأَرْبَعُ(\s+)كَلِمَاتٍ(\s+)الَّتِي/g, 'الْأَرْبَعُ$1الْكَلِمَاتُ$2الَّتِي');
+  // Only the idafa pairs the quiz actually nunates. A nisba keeps its tanwin
+  // (مالكٍ الأشعري، شرفٍ النووي، سعيدٍ الخدري).
+  const idafaPairs = [
+    ['وَصِيَّةٌ', 'وَصِيَّةُ', 'النَّبِيِّ'],
+    ['عِبَادَةٌ', 'عِبَادَةُ', 'الْأَصْنَامِ'],
+    ['عِبَادَةٌ', 'عِبَادَةُ', 'الْأَمْوَاتِ'],
+    ['أَنْوَاعٍ', 'أَنْوَاعِ', 'الشِّرْكِ'],
+    ['أَنْوَاعٍ', 'أَنْوَاعِ', 'السِّحْرْ'],
+    ['عَمَلٌ', 'عَمَلُ', 'الشَّيْطَانِ'],
+    ['أَوْثَانٍ', 'أَوْثَانِ', 'الْجَاهِلِيَّةِ'],
+    ['شَفَاعَةٌ', 'شَفَاعَةُ', 'النَّبِيِّ'],
+    ['نَهْيٌ', 'نَهْيُ', 'النَّبِيِّ'],
+    ['مَعْصِيَةٌ', 'مَعْصِيَةُ', 'اللَّهِ'],
+    ['شَيْخٌ', 'شَيْخُ', 'الْإِسْلَامِ'],
+    ['حَدِيثٍ', 'حَدِيثِ', 'السَّبْعِينَ'],
+    ['حَدِيثٍ', 'حَدِيثِ', 'الْوِلَايَةِ'],
+    ['حَجٌّ', 'حَجُّ', 'الْبَيْتِ'],
+    ['خَيْرٌ', 'خَيْرُ', 'الجزاء'],
+    ['دُعَاءٌ', 'دُعَاءُ', 'المسألة'],
+    ['طَلَبٌ', 'طَلَبُ', 'الحاجات'],
+  ];
+  for (const [from, to, next] of idafaPairs) {
+    t = t.replace(new RegExp(from + '(\\s+)' + next, 'g'), to + '$1' + next);
+  }
+  t = t.replace(/طَلَبٌ(\s+)الشَّفَاعَةُ/g, 'طَلَبُ$1الشَّفَاعَةِ');
+  t = t.replace(/حَدِيثٍ(\s+)الْأَعْمَالُ/g, 'حَدِيثِ$1الْأَعْمَالِ');
+  // «من عمل الشيطان» is “from”, not “who”.
+  t = t.replace(/مَنْ(\s+)عَمَلُ(\s+)الشَّيْطَانِ/g, 'مِنْ$1عَمَلِ$2الشَّيْطَانِ');
+  // النبيِّ after a verb, or before عاش/قال/علّم, is the subject → النَّبِيُّ.
   const nabiGen = 'الن(?:\\u0651)?(?:\\u064E)?ب\\u0650ي(?:\\u0651)?\\u0650';
   const nabiNom = 'الن\u0651\u064Eب\u0650ي\u0651\u064F';
-  const verbBefore = 'قَالَهَا|قالها|أَرْسَلَ|أرسل|خَشِيَهُ|خشيه|خَشِيَ|خشي|بَعَثَهُ|بَعَثَ|نَهَى|شَبَّهَ|جَاءَ|أَمَرَ';
+  const verbBefore = 'قَالَهَا|قالها|أَرْسَلَ|أرسل|خَشِيَهُ|خشيه|خَشِيَ|خشي|بَعَثَهُ|بَعَثَ|نَهَى|شَبَّهَ|جَاءَ|أَمَرَ|عَلَّمَ';
   t = t.replace(new RegExp(`(${verbBefore})(\\s+)${nabiGen}`, 'g'), `$1$2${nabiNom}`);
-  const verbAfter = 'عَاشَ|عاش|قَالَ|قال|أَرْسَلَ|أرسل|بَعَثَ|بعث|جَاءَ|جاء';
+  const verbAfter = 'عَاشَ|عاش|قَالَ|قال|أَرْسَلَ|أرسل|بَعَثَ|بعث|جَاءَ|جاء|عَلَّمَ';
   t = t.replace(new RegExp(`${nabiGen}(\\s+ﷺ)?(\\s+)(${verbAfter})`, 'g'), `${nabiNom}$1$2$3`);
   return t;
 }
