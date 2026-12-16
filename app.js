@@ -5426,28 +5426,39 @@ function fixMeaningChangingVowels(text) {
   t = t.replace(/يَدْخُلُونَ(\s+)الْجَنَّةِ/g, 'يَدْخُلُونَ$1الْجَنَّةَ');
   // Names: عبد الله / عبد الوهاب / عبد المطلب take no tanwin. Keep the case on بن.
   t = t.replace(/(بْنُ|بْنِ)(\s+)عَبْدٌ(\s+)/g, '$1$2عَبْدِ$3');
-  // «صوم رمضان» is idafa. The name رمضان does not start with ال, so the pass below misses it.
+  // «صوم رمضان» is idafa. رمضان is a name, so it has no ال.
   t = t.replace(/صَوْمٌ(\s+)رَمَضَانَ/g, 'صَوْمُ$1رَمَضَانَ');
   // Question stems the word map nunates in the middle of an idafa.
   t = t.replace(/أَنْوَاعٍ(\s+)التَّوْحِيدُ(\s+)ثَلَاثَةٍ/g, 'أَنْوَاعُ$1التَّوْحِيدِ$2ثَلَاثَةٌ');
   t = t.replace(/الْأَرْبَعُ(\s+)كَلِمَاتٍ(\s+)الَّتِي/g, 'الْأَرْبَعُ$1الْكَلِمَاتُ$2الَّتِي');
-  // Tanwin cannot start an idafa (عبادةٌ الأموات، حديثٍ الولاية). Leave دخل رجلٌ النار.
-  t = t.replace(
-    /(^|[\s«"(\[])((?:(?![\u064B\u064C\u064D])[\u0621-\u064A\u0671\u064E-\u0652\u0651\u0670]){2,}?)([\u064B\u064C\u064D])(\s+)(ال[\u0621-\u064A\u0671\u064B-\u065F\u0670]+)/g,
-    (m, pre, stem, tanwin, sp, next) => {
-      const bare = stem.replace(/[\u064B-\u065F\u0670]/g, '');
-      if (bare === 'رجل' || bare === 'أحد' || bare === 'شيء') return m;
-      const short = { '\u064B': '\u064E', '\u064C': '\u064F', '\u064D': '\u0650' }[tanwin];
-      const nextBare = next.replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآٱ]/g, 'ا');
-      // These two are nisba adjectives in the bank (مالكٍ الأشعري، شرفٍ النووي), not idafa.
-      if (nextBare === 'الاشعري' || nextBare === 'النووي') return m;
-      let fixedNext = next;
-      if (!['الله', 'التي', 'الذي', 'الذين', 'اللاتي'].includes(nextBare)) {
-        fixedNext = next.replace(/([\u0621-\u064A\u0671](?:\u0651)?)[\u064F]$/, '$1\u0650');
-      }
-      return pre + stem + short + sp + fixedNext;
-    }
-  );
+  // Only the idafa pairs the quiz actually nunates. A nisba keeps its tanwin
+  // (مالكٍ الأشعري، شرفٍ النووي، سعيدٍ الخدري).
+  const idafaPairs = [
+    ['وَصِيَّةٌ', 'وَصِيَّةُ', 'النَّبِيِّ'],
+    ['عِبَادَةٌ', 'عِبَادَةُ', 'الْأَصْنَامِ'],
+    ['عِبَادَةٌ', 'عِبَادَةُ', 'الْأَمْوَاتِ'],
+    ['أَنْوَاعٍ', 'أَنْوَاعِ', 'الشِّرْكِ'],
+    ['أَنْوَاعٍ', 'أَنْوَاعِ', 'السِّحْرْ'],
+    ['عَمَلٌ', 'عَمَلُ', 'الشَّيْطَانِ'],
+    ['أَوْثَانٍ', 'أَوْثَانِ', 'الْجَاهِلِيَّةِ'],
+    ['شَفَاعَةٌ', 'شَفَاعَةُ', 'النَّبِيِّ'],
+    ['نَهْيٌ', 'نَهْيُ', 'النَّبِيِّ'],
+    ['مَعْصِيَةٌ', 'مَعْصِيَةُ', 'اللَّهِ'],
+    ['شَيْخٌ', 'شَيْخُ', 'الْإِسْلَامِ'],
+    ['حَدِيثٍ', 'حَدِيثِ', 'السَّبْعِينَ'],
+    ['حَدِيثٍ', 'حَدِيثِ', 'الْوِلَايَةِ'],
+    ['حَجٌّ', 'حَجُّ', 'الْبَيْتِ'],
+    ['خَيْرٌ', 'خَيْرُ', 'الجزاء'],
+    ['دُعَاءٌ', 'دُعَاءُ', 'المسألة'],
+    ['طَلَبٌ', 'طَلَبُ', 'الحاجات'],
+  ];
+  for (const [from, to, next] of idafaPairs) {
+    t = t.replace(new RegExp(from + '(\\s+)' + next, 'g'), to + '$1' + next);
+  }
+  t = t.replace(/طَلَبٌ(\s+)الشَّفَاعَةُ/g, 'طَلَبُ$1الشَّفَاعَةِ');
+  t = t.replace(/حَدِيثٍ(\s+)الْأَعْمَالُ/g, 'حَدِيثِ$1الْأَعْمَالِ');
+  // «من عمل الشيطان» is “from”, not “who”.
+  t = t.replace(/مَنْ(\s+)عَمَلُ(\s+)الشَّيْطَانِ/g, 'مِنْ$1عَمَلِ$2الشَّيْطَانِ');
   // النبيِّ after a verb, or before عاش/قال/علّم, is the subject → النَّبِيُّ.
   const nabiGen = 'الن(?:\\u0651)?(?:\\u064E)?ب\\u0650ي(?:\\u0651)?\\u0650';
   const nabiNom = 'الن\u0651\u064Eب\u0650ي\u0651\u064F';
