@@ -134,6 +134,17 @@ function allahFormForContext(before) {
   if (/ي[\u064F]ع[\u064B-\u065F\u0670]*ب[\u064B-\u065F\u0670]*د[\u064B-\u065F\u0670]*\s*$/u.test(raw.trimEnd())) {
     return EL_ALLAH_NOM;
   }
+  // Verb أَمَرَ (fatha on م) → الله فاعل مرفوع. Noun أَمْر (sukun on م) stays إضافة/مجرور.
+  {
+    const marked = raw.trim().split(/\s+/).filter(Boolean).pop() || '';
+    const letters = stripHarakat(marked);
+    if ((letters === 'أمر' || letters === 'امر')
+      && !/م\u0652/.test(marked)
+      && /م\u064E/.test(marked)
+      && /ر\u064E/.test(marked)) {
+      return EL_ALLAH_NOM;
+    }
+  }
   const lastRaw = bare.split(/\s+/).filter(Boolean).pop() || '';
   let last = lastRaw;
   if (last.length > 2 && /^[وف]/.test(last)) last = last.slice(1);
