@@ -243,6 +243,74 @@ export function applySystematicCaseEndings(text) {
   return s;
 }
 
+function softBareSpeech(tok) {
+  return String(tok || '')
+    .replace(/[\u064B-\u065F\u0670\u0610-\u061A\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+}
+
+/**
+ * Bare «من» is stored as مَنْ (who). That vowel is right before a verb or
+ * «ربك / هو». Before a noun it is the preposition مِنْ.
+ * لِمَنْ / فَمَنْ / وَمَنْ are other words and are left alone.
+ */
+const WHO_AFTER_MAN = new Set([
+  'هو', 'هي', 'هم', 'ربك', 'ربه', 'ربكم', 'ربي', 'نبيك', 'نبيه', 'نبينا',
+  'ابوك', 'امك', 'اخوك',
+  'لقي', 'ذبح', 'سب', 'مات', 'يرقيهم', 'يدخلون', 'تعلق', 'علق', 'كان',
+  'صام', 'حج', 'تصدق', 'حلف', 'جعل', 'اوي', 'اتي', 'قال', 'ضرب',
+  'اطاع', 'قطع', 'تاول', 'اقتبس', 'اراد', 'اعتقد', 'ترد', 'هاجر',
+  'وقع', 'صلي', 'انكر', 'راي', 'سلك', 'دخل', 'سلم', 'عادي',
+  'لم', 'لن', 'لا', 'اعتمد', 'عقد', 'حفظ', 'احدث', 'كفر', 'اشرك', 'دعا',
+  'يكفر', 'يشاء', 'يؤمن', 'يعمل', 'احب', 'خاف', 'اخاف',
+]);
+
+function nextWordIsWho(nextTok) {
+  if (!nextTok) return false;
+  const bare = softBareSpeech(nextTok);
+  if (!bare) return false;
+  if (bare === 'غير') return /\u0651/.test(nextTok);
+  if (bare === 'اخذ') return /خ\u064E/.test(nextTok);
+  if (bare === 'عمل') return /م\u0650/.test(nextTok);
+  return WHO_AFTER_MAN.has(bare);
+}
+
+export function fixPrepositionMan(text) {
+  const parts = String(text || '').split(/(\s+)/);
+  const wordIdx = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] && !/^\s+$/.test(parts[i])) wordIdx.push(i);
+  }
+  for (let w = 0; w < wordIdx.length; w++) {
+    const i = wordIdx[w];
+    const tok = parts[i];
+    if (softBareSpeech(tok) !== 'من') continue;
+    if (!/^م\u064E/.test(tok)) continue;
+    const next = w + 1 < wordIdx.length ? parts[wordIdx[w + 1]] : '';
+    if (nextWordIsWho(next)) continue;
+    const bareNext = softBareSpeech(next);
+    parts[i] = bareNext.startsWith('ال') ? 'مِنَ' : 'مِنْ';
+  }
+  return parts.join('');
+}
+
+/** «تلد الأمة ربتها» is the slave-woman أَمَة, not the nation أُمَّة. */
+export function fixSlaveWomanAmah(text) {
+  const s = String(text || '');
+  const bare = s.replace(/[\u064B-\u065F\u0670\u0610-\u061A\u0640]/g, '');
+  if (!/تلد/.test(bare) || !/ربتها/.test(bare)) return s;
+  return s.replace(
+    /(^|[\s"«»(])ال[\u064B-\u065F\u0670]*[اأإآٱ][\u064B-\u065F\u0670]*م[\u064B-\u065F\u0670]*ة[\u064B-\u065F\u0670]*/g,
+    (m, pre, offset, str) => {
+      const before = str.slice(Math.max(0, offset - 18), offset).replace(/[\u064B-\u065F\u0670]/g, '');
+      if (/معنى/.test(before)) return `${pre}الْأَمَةِ`;
+      return `${pre}الْأَمَةُ`;
+    }
+  );
+}
+
 export function prepareFishTtsText(text) {
   // Preserve formation (harakat); expand honorifics; drop marks spoken as words.
   // NEVER strip mid-word harakat — Fish needs tashkeel to avoid «اللاه» / mangled iʿrāb.
@@ -641,6 +709,8 @@ export function prepareFishTtsText(text) {
   s = s.replace(/(^|[^\u0621-\u064A])اللهو(?![\u0621-\u064A])/g, '$1اللَّهْوُ');
   s = s.replace(/(^|[^\u0621-\u064A])واللهو(?![\u0621-\u064A])/g, '$1وَاللَّهْوُ');
   s = s.replace(/(^|[^\u0621-\u064A])واللعب(?![\u0621-\u064A])/g, '$1وَاللَّعِبُ');
+  s = fixPrepositionMan(s);
+  s = fixSlaveWomanAmah(s);
   return s;
 }
 

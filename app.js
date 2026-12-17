@@ -2441,7 +2441,9 @@ async function warmQuestionSpeech(q, { allowAnswers = false, signal } = {}) {
       if (allowAnswers) {
         const opts = optionList || [];
         for (const opt of opts) {
-          prefetchTtsText(opt, TTS_VOICE, sig || undefined, TTS_FISH_SPEED_ANSWER);
+          const ayahKey = ayahVerseKeyForOption(opt);
+          if (ayahKey) void fetchQuranAudioObjectUrl(ayahKey).catch(() => {});
+          else prefetchTtsText(opt, TTS_VOICE, sig || undefined, TTS_FISH_SPEED_ANSWER);
         }
       }
       return null;
@@ -3345,7 +3347,11 @@ function stripKnownAyahSnippetsForSpeech(text) {
   let s = String(text || '');
   if (!s.trim()) return '';
   const map = (typeof window !== 'undefined' && window.AYAH_SNIPPET_MAP) || {};
-  const snippets = Object.keys(map).sort((a, b) => b.length - a.length);
+  // Bare length, not raw length: a vocalized short key («يَا أَيُّهَا الْمُدَّثِّرُ»)
+  // is longer in code units than «يا أيها المدثر قم فأنذر» and was eating only the opening.
+  const snippets = Object.keys(map).sort(
+    (a, b) => normalizeArabicForMatch(b).length - normalizeArabicForMatch(a).length
+  );
   for (const snippet of snippets) {
     const bare = normalizeArabicForMatch(snippet);
     if (bare.length < 10) continue;
@@ -3375,10 +3381,15 @@ function prepareQuestionFishProse(q, questionText) {
     const withoutAyah = stripKnownAyahSnippetsForSpeech(qProse);
     const bareOrig = stripArabicDiacritics(qProse).replace(/\s+/g, '');
     const bareWithout = stripArabicDiacritics(withoutAyah).replace(/\s+/g, '');
-    // Keep full Fish prose when strip ate the stem (e.g. «اللات والعزى…ذكرت في سورة»
-    // → only «ذكرت في سورة»). Hudhaify may still recite; Fish must not lose the topic.
+    // Keep full Fish prose when strip ate an unquoted stem (e.g. «اللات والعزى…ذكرت في سورة»
+    // → only «ذكرت في سورة»). A quoted ayah plus a short lesson tail («اقرأ…» نزلت فجعلته)
+    // still drops the ayah: Hudhaify recites it, Fish keeps the tail.
+    const quotedAyah = /[«"「(][^»"」)]{8,}[»"」)]/.test(`${questionText || ''} ${q?.q || ''}`);
     const stripOk = bareWithout.length >= 8
-      && bareWithout.length >= Math.min(14, Math.floor(bareOrig.length * 0.4));
+      && (
+        bareWithout.length >= Math.min(14, Math.floor(bareOrig.length * 0.4))
+        || quotedAyah
+      );
     if (withoutAyah && stripOk) {
       qProse = prepareTtsPayload(withoutAyah) || sanitizeTtsText(withoutAyah) || withoutAyah;
     }
@@ -3468,8 +3479,9 @@ function removeQuranicVersesForSpeech(text) {
     return m;
   });
 
-  // Do NOT blanket-strip AYAH_SNIPPET_MAP here — MC answers may be ayah wording
-  // and must still be spoken by Fish (Hudhaify only runs on the question verse).
+  // Do NOT blanket-strip AYAH_SNIPPET_MAP here. A whole answer that is ayah
+  // wording is routed to Hudhaify in speakQuestion (ayahVerseKeyForOption).
+  // Mixed lesson sentences stay in this string.
 
   return s.replace(/\s+/g, ' ').replace(/\s+([،.؛:])/g, '$1').trim();
 }
@@ -3655,17 +3667,24 @@ function buildFeedbackSpeechPlan(q, wrongText) {
   const plan = [];
   // Separate TTS segments (never join with commas) so each string hits a baked MP3.
   // Joined "الإجابة الصحيحة، …" composites were always cache misses → silent button.
+  const pushAnswerSpeech = (text) => {
+    const ayahKey = ayahVerseKeyForOption(text) || ayahVerseKeyForOption(diacritizeFieldText(q, text));
+    if (ayahKey) {
+      plan.push({ type: 'quran', verseKey: ayahKey });
+      return;
+    }
+    const speech = diacritizeFieldText(q, text);
+    if (speech) plan.push({ type: 'tts', text: speech });
+  };
   const wrong = String(wrongText || '').trim();
   if (wrong) {
     plan.push({ type: 'tts', text: 'إِجَابَتُكَ خَاطِئَةٌ' });
-    const wrongSpeech = diacritizeFieldText(q, wrong);
-    if (wrongSpeech) plan.push({ type: 'tts', text: wrongSpeech });
+    pushAnswerSpeech(wrong);
   }
   const correct = getCorrectAnswerText(q);
   if (correct) {
     plan.push({ type: 'tts', text: "الْإِجَابَةُ الصَّحِيحَةُ" });
-    const correctSpeech = diacritizeFieldText(q, correct);
-    if (correctSpeech) plan.push({ type: 'tts', text: correctSpeech });
+    pushAnswerSpeech(correct);
   }
   // Mute book-citation TTS (tawheed / usool / nawawi). Screen HTML unchanged.
   const verseKey = getPrimaryVerseKeyForQuestion(q);
@@ -4189,6 +4208,35 @@ function extractAyahSnippets(text) {
     snippets.push(inner);
   }
   return snippets;
+}
+
+/**
+ * Verse key when this answer is ayah wording (Hudhaify via /api/quran-audio).
+ * A long lesson sentence that only mentions an ayah stays on the lesson voice.
+ */
+function ayahVerseKeyForOption(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const map = (typeof window !== 'undefined' && window.AYAH_SNIPPET_MAP) || {};
+  const bare = normalizeArabicForMatch(raw);
+  if (!bare || bare.length < 10) return null;
+  const letters = (s) => (String(s || '').match(/[\u0621-\u064A]/g) || []).length;
+  let bestKey = '';
+  let bestLen = 0;
+  for (const [snip, verseKey] of Object.entries(map)) {
+    const nk = normalizeArabicForMatch(snip);
+    if (!nk || nk.length < 12) continue;
+    if (bare.includes(nk) && nk.length > bestLen) {
+      bestLen = nk.length;
+      bestKey = verseKey;
+    }
+  }
+  if (!bestKey || !bestLen) return null;
+  const optLetters = letters(bare);
+  if (optLetters && bestLen >= optLetters * 0.62) return bestKey;
+  const stripped = bare.replace(/^(قوله|قال تعالي|كلاهما)\s+/, '').trim();
+  if (stripped && stripped.length >= 12 && bestLen >= letters(stripped) * 0.8) return bestKey;
+  return null;
 }
 
 function lookupKnownVerseKey(snippet) {
@@ -5090,7 +5138,9 @@ function speakQuestion() {
         // Abortable next warm — stopSpeaking on navigate cancels it.
         if (next) void warmQuestionSpeech(next, { allowAnswers: false, signal: bg });
         for (const opt of opts) {
-          prefetchTtsText(opt, TTS_VOICE, bg, TTS_FISH_SPEED_ANSWER);
+          const ayahKey = ayahVerseKeyForOption(opt);
+          if (ayahKey) void fetchQuranAudioObjectUrl(ayahKey).catch(() => {});
+          else prefetchTtsText(opt, TTS_VOICE, bg, TTS_FISH_SPEED_ANSWER);
         }
       };
 
@@ -5172,36 +5222,53 @@ function speakQuestion() {
         if (opts.length) {
           const prepared = [];
           for (const opt of opts) {
+            const ayahKey = ayahVerseKeyForOption(opt);
+            if (ayahKey) {
+              prepared.push({ kind: 'quran', verseKey: ayahKey });
+              void fetchQuranAudioObjectUrl(ayahKey).catch(() => {});
+              continue;
+            }
             const oClean = prepareTtsPayload(opt) || stripForSpeech(String(opt || '').trim());
-            if (oClean) prepared.push(oClean);
+            if (oClean) prepared.push({ kind: 'tts', text: oClean });
           }
           // Kick any still-missing option fetches before the chain (parallel).
-          for (const oClean of prepared) {
-            void ensureTtsObjectUrl(oClean, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER).catch(() => {});
+          for (const seg of prepared) {
+            if (seg.kind === 'tts') {
+              void ensureTtsObjectUrl(seg.text, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER).catch(() => {});
+            } else if (seg.kind === 'quran') {
+              void fetchQuranAudioObjectUrl(seg.verseKey).catch(() => {});
+            }
           }
           for (let i = 0; i < prepared.length; i++) {
             if (token !== hybridSpeechToken || state.idx !== askIdx) return;
-            // Prefetch the following clip while this one plays (tight chain).
-            if (i + 1 < prepared.length) {
-              void ensureTtsObjectUrl(prepared[i + 1], TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER).catch(() => {});
+            const seg = prepared[i];
+            const next = prepared[i + 1];
+            if (next?.kind === 'tts') {
+              void ensureTtsObjectUrl(next.text, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER).catch(() => {});
+            } else if (next?.kind === 'quran') {
+              void fetchQuranAudioObjectUrl(next.verseKey).catch(() => {});
             }
             let played = false;
             for (let attempt = 0; attempt < 2 && !played; attempt++) {
               if (token !== hybridSpeechToken || state.idx !== askIdx) return;
               try {
-                await speakTtsSegment(prepared[i], btn, {
-                  clearAfter: false,
-                  alreadyPrepared: true,
-                  playbackRate: TTS_ANSWER_PLAYBACK_RATE,
-                  fishSpeed: TTS_FISH_SPEED_ANSWER,
-                  speakToken: token,
-                  expectQuestionId: askId,
-                });
+                if (seg.kind === 'quran') {
+                  await awaitHudhaifyThenContinue(seg.verseKey, btn, { interruptAll: false });
+                } else {
+                  await speakTtsSegment(seg.text, btn, {
+                    clearAfter: false,
+                    alreadyPrepared: true,
+                    playbackRate: TTS_ANSWER_PLAYBACK_RATE,
+                    fishSpeed: TTS_FISH_SPEED_ANSWER,
+                    speakToken: token,
+                    expectQuestionId: askId,
+                  });
+                }
                 played = true;
               } catch (e) {
                 if (e?.name === 'AbortError' && token !== hybridSpeechToken) return;
                 if (attempt === 0) await new Promise((r) => setTimeout(r, 120));
-                else console.warn('option tts miss:', e?.message || e);
+                else console.warn('option speech miss:', e?.message || e);
               }
             }
             if (played && TTS_ANSWER_GAP_MS > 0 && i < prepared.length - 1) {
