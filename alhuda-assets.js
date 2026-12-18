@@ -1,11 +1,11 @@
 /** Bump these when deploying — keep service-worker CACHE in sync. (v361: صح clip, replay, daily set, score sync, missed-question view) */
 window.ALHUDA_ASSETS = {
-  cache: "alhuda-v373",
+  cache: "alhuda-v374",
   styles: 90,
   kidsUi: 15,
   enhancements: 18,
-  app: 331,
+  app: 332,
   platform: 24,
   auth: 16,
-  sw: 373,
+  sw: 374,
 };

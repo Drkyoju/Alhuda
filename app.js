@@ -1990,15 +1990,6 @@ function releaseTtsPreload(url) {
   ttsPreloadUrls.delete(url);
 }
 
-/** Drop warmed elements we are not about to play. The HTTP cache keeps the bytes. */
-function releaseTtsPreloadsExcept(keepUrl) {
-  for (const url of [...ttsPreloadedAudio.keys()]) {
-    if (!String(url).includes('/api/tts')) continue;
-    if (keepUrl && (url === keepUrl || sameMediaSrc(url, keepUrl))) continue;
-    releaseTtsPreload(url);
-  }
-}
-
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
@@ -2095,13 +2086,20 @@ async function putTtsBlobInIdb(key, blob) {
 }
 
 /** Copy a finished GET /api/tts from the HTTP cache into memory and IndexedDB. */
+let streamRememberCtrl = null;
 function rememberStreamedTts(key, mediaUrl, el) {
-  if (!key || !mediaUrl || ttsBlobMemoryCache.has(key)) return;
-  let started = false;
+  if (streamRememberCtrl) {
+    try { streamRememberCtrl.abort(); } catch { /* ignore */ }
+    streamRememberCtrl = null;
+  }
+  if (!key || !mediaUrl || !el || ttsBlobMemoryCache.has(key)) return;
+  const ctrl = new AbortController();
+  streamRememberCtrl = ctrl;
   const save = () => {
-    if (started || ttsBlobMemoryCache.has(key)) return;
-    if (el && el.networkState === 2) return;
-    started = true;
+    if (ctrl.signal.aborted || ttsBlobMemoryCache.has(key)) return;
+    if (el.networkState === 2) return;
+    ctrl.abort();
+    if (streamRememberCtrl === ctrl) streamRememberCtrl = null;
     void (async () => {
       try {
         const res = await fetch(mediaUrl, { cache: 'only-if-cached', mode: 'same-origin' });
@@ -2114,9 +2112,8 @@ function rememberStreamedTts(key, mediaUrl, el) {
       } catch { /* cache miss must not start a second Fish call */ }
     })();
   };
-  if (!el) return;
-  el.addEventListener('canplaythrough', save);
-  el.addEventListener('ended', save);
+  el.addEventListener('canplaythrough', save, { signal: ctrl.signal });
+  el.addEventListener('ended', save, { signal: ctrl.signal });
 }
 
 function rememberTtsObjectUrl(key, objectUrl) {
@@ -4859,16 +4856,28 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
   try { el.playbackRate = playbackRate; } catch { /* ignore */ }
   try { el.muted = false; el.volume = 1; } catch { /* ignore */ }
   if (btn) btn.classList.add('speaking');
+  let playTimer = null;
+  let stalled = false;
   try {
     assertTtsSpeakToken(speakToken);
-    let playTimer = null;
+    const playPromise = el.play().then(() => {
+      if (stalled) {
+        try { el.pause(); } catch { /* ignore */ }
+      }
+    }).catch((err) => {
+      if (stalled) return;
+      throw err;
+    });
     await Promise.race([
-      el.play(),
+      playPromise,
       new Promise((_, reject) => {
-        playTimer = setTimeout(() => reject(new Error('audio stalled')), 6000);
+        playTimer = setTimeout(() => {
+          stalled = true;
+          try { el.pause(); } catch { /* ignore */ }
+          reject(new Error('audio stalled'));
+        }, 6000);
       }),
     ]);
-    if (playTimer) clearTimeout(playTimer);
   } catch (first) {
     assertTtsSpeakToken(speakToken);
     if (String(first?.message || '') === 'audio stalled') throw first;
@@ -4882,6 +4891,8 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
       }
       throw second || first;
     }
+  } finally {
+    if (playTimer) clearTimeout(playTimer);
   }
   assertTtsSpeakToken(speakToken);
   // Navigation cleared/replaced this element — never continue stale playback.
@@ -4892,17 +4903,24 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
       reject(ttsAbortError());
       return;
     }
-    let stallTimer = setTimeout(() => {
-      if (el.currentTime > 0.05) return;
-      reject(new Error('audio stalled'));
-    }, 6000);
+    const onTime = () => {
+      if (el.currentTime > 0.05) clearStall();
+    };
     const clearStall = () => {
       if (stallTimer) clearTimeout(stallTimer);
       stallTimer = null;
+      el.removeEventListener('timeupdate', onTime);
     };
-    el.addEventListener('timeupdate', () => {
-      if (el.currentTime > 0.05) clearStall();
-    });
+    let stallTimer = setTimeout(() => {
+      if (el.currentTime > 0.05) {
+        clearStall();
+        return;
+      }
+      try { el.pause(); } catch { /* ignore */ }
+      clearStall();
+      reject(new Error('audio stalled'));
+    }, 6000);
+    el.addEventListener('timeupdate', onTime);
     el.onended = () => {
       clearStall();
       resolve();
@@ -4967,7 +4985,6 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
   // are the first sound. A full blob wait held long questions silent for seconds.
   const mediaUrl = ttsMediaUrl(text, fishSpeed);
   assertLive();
-  releaseTtsPreloadsExcept(mediaUrl);
   ttsObjectUrl = mediaUrl;
   ttsAudio = useSharedPlayback(mediaUrl);
   rememberStreamedTts(key, mediaUrl, ttsAudio);
