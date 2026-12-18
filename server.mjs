@@ -136,6 +136,45 @@ function rateLimited(res, req) {
   sendJson(res, 429, { ok: false, error: 'Too many requests' });
 }
 
+/**
+ * `<audio src="/api/tts?text=…">` on another site is a no-preflight GET and would
+ * spend the shared Fish key once per visitor. Browsers send Sec-Fetch-Site and
+ * scripts cannot change it. Missing means curl, Playwright, or an old browser.
+ */
+function rejectCrossSiteTts(req, res) {
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site !== 'cross-site' && site !== 'same-site') return false;
+  res.status(403).set(JSON_HEADERS).send(JSON.stringify({
+    ok: false,
+    error: 'Cross-site TTS is not allowed',
+  }));
+  return true;
+}
+
+const ttsTickets = new Map();
+const TTS_TICKET_TTL_MS = 10 * 60 * 1000;
+const TTS_TICKET_MAX = 400;
+
+function issueTtsTicket(text, speed) {
+  const ticket = crypto.randomBytes(18).toString('base64url');
+  ttsTickets.set(ticket, { text, speed, exp: Date.now() + TTS_TICKET_TTL_MS });
+  while (ttsTickets.size > TTS_TICKET_MAX) {
+    const oldest = ttsTickets.keys().next().value;
+    ttsTickets.delete(oldest);
+  }
+  return ticket;
+}
+
+function readTtsTicket(ticket) {
+  const row = ttsTickets.get(ticket);
+  if (!row) return null;
+  if (row.exp < Date.now()) {
+    ttsTickets.delete(ticket);
+    return null;
+  }
+  return row;
+}
+
 function envBag() {
   return process.env;
 }
@@ -229,6 +268,7 @@ app.get('/api/tts-status', (req, res) => {
 });
 
 async function handleTts(req, res, textRaw, speedRaw) {
+  if (rejectCrossSiteTts(req, res)) return;
   setCors(res, req);
   if (!rateLimit(req, 'tts', 200, 60000)) return rateLimited(res, req);
 
@@ -300,9 +340,27 @@ async function handleTts(req, res, textRaw, speedRaw) {
   }
 }
 
+app.post('/api/tts-ticket', (req, res) => {
+  if (rejectCrossSiteTts(req, res)) return;
+  setCors(res, req);
+  if (!rateLimit(req, 'tts-ticket', 200, 60000)) return rateLimited(res, req);
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text) return sendJson(res, 400, { ok: false, error: 'Missing text' });
+  if (text.length > TTS_MAX_CHARS * 4) return sendJson(res, 400, { ok: false, error: 'Text too long' });
+  const speed = req.body?.speed;
+  sendJson(res, 200, { ok: true, ticket: issueTtsTicket(text, speed) });
+});
+
 app.get('/api/tts', (req, res) => {
-  const text = typeof req.query.text === 'string' ? req.query.text : '';
-  return handleTts(req, res, text, req.query.speed);
+  if (rejectCrossSiteTts(req, res)) return;
+  // Lesson text in the query is embeddable and shows up in logs and Referer.
+  if (typeof req.query.text === 'string' && req.query.text.trim()) {
+    return sendJson(res, 403, { ok: false, error: 'TTS text must stay in a same-origin ticket' });
+  }
+  const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+  const row = readTtsTicket(ticket);
+  if (!row) return sendJson(res, 404, { ok: false, error: 'TTS ticket expired' });
+  return handleTts(req, res, row.text, row.speed);
 });
 
 app.post('/api/tts', (req, res) => {

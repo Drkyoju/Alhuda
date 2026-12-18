@@ -1962,16 +1962,44 @@ function useSharedPlayback(src) {
   return a;
 }
 
-/** GET /api/tts so the element can start on the first frames instead of the finished file. */
+const ttsTicketUrls = new Map();
+const TTS_TICKET_URL_MAX = 40;
+
+/**
+ * Same-origin ticket, then GET /api/tts?ticket= so playback starts on the first
+ * frames. The lesson text stays in the POST body, and a cross-site audio embed
+ * cannot mint or spend a ticket.
+ */
 function ttsMediaUrl(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
-  const params = new URLSearchParams();
-  params.set('text', String(text || ''));
-  params.set('v', TTS_CACHE_VER);
+  const clean = String(text || '').trim();
   const sp = Number(fishSpeed);
-  if (Number.isFinite(sp) && Math.abs(sp - TTS_FISH_SPEED_QUESTION) > 0.001) {
-    params.set('speed', String(sp));
+  const speedKey = Number.isFinite(sp) ? String(sp) : '';
+  const cacheKey = `${speedKey}\n${clean}`;
+  const cached = ttsTicketUrls.get(cacheKey);
+  if (cached) return cached;
+  const pending = (async () => {
+    const body = { text: clean };
+    if (Number.isFinite(sp) && Math.abs(sp - TTS_FISH_SPEED_QUESTION) > 0.001) body.speed = sp;
+    const res = await fetch('/api/tts-ticket', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error('tts ticket');
+    const data = await res.json();
+    const ticket = String(data?.ticket || '');
+    if (!ticket) throw new Error('tts ticket');
+    return `/api/tts?ticket=${encodeURIComponent(ticket)}&v=${encodeURIComponent(TTS_CACHE_VER)}`;
+  })();
+  ttsTicketUrls.set(cacheKey, pending);
+  if (ttsTicketUrls.size > TTS_TICKET_URL_MAX) {
+    const oldest = ttsTicketUrls.keys().next().value;
+    if (oldest && oldest !== cacheKey) ttsTicketUrls.delete(oldest);
   }
-  return `/api/tts?${params.toString()}`;
+  pending.catch(() => {
+    if (ttsTicketUrls.get(cacheKey) === pending) ttsTicketUrls.delete(cacheKey);
+  });
+  return pending;
 }
 
 const ttsPreloadUrls = new Set();
@@ -1993,22 +2021,29 @@ function releaseTtsPreload(url) {
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
-  const url = ttsMediaUrl(clean, fishSpeed);
-  if (ttsPreloadUrls.has(url)) return;
-  ttsPreloadUrls.add(url);
-  try {
-    const warm = makePlayableAudio(url);
-    warm.preload = 'auto';
-    ttsPreloadedAudio.set(url, warm);
-  } catch {
-    ttsPreloadUrls.delete(url);
-    return;
-  }
-  const urls = [...ttsPreloadedAudio.keys()].filter((key) => String(key).includes('/api/tts'));
-  while (urls.length > TTS_PRELOAD_MAX) {
-    const oldest = urls.shift();
-    if (oldest && oldest !== url) releaseTtsPreload(oldest);
-  }
+  void (async () => {
+    let url = '';
+    try {
+      url = await ttsMediaUrl(clean, fishSpeed);
+    } catch {
+      return;
+    }
+    if (!url || ttsPreloadUrls.has(url)) return;
+    ttsPreloadUrls.add(url);
+    try {
+      const warm = makePlayableAudio(url);
+      warm.preload = 'auto';
+      ttsPreloadedAudio.set(url, warm);
+    } catch {
+      ttsPreloadUrls.delete(url);
+      return;
+    }
+    const urls = [...ttsPreloadedAudio.keys()].filter((key) => String(key).includes('/api/tts'));
+    while (urls.length > TTS_PRELOAD_MAX) {
+      const oldest = urls.shift();
+      if (oldest && oldest !== url) releaseTtsPreload(oldest);
+    }
+  })();
 }
 
 /** One lesson line, started while the student is still on the start screen. */
@@ -5004,27 +5039,36 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
   }
   // Stream GET: play() runs before the file has finished, so the first frames
   // are the first sound. A full blob wait held long questions silent for seconds.
-  const mediaUrl = ttsMediaUrl(text, fishSpeed);
-  assertLive();
-  ttsObjectUrl = mediaUrl;
-  ttsAudio = useSharedPlayback(mediaUrl);
-  rememberStreamedTts(key, mediaUrl, ttsAudio);
-  assertLive();
+  let mediaUrl = '';
   try {
-    await playTtsElement(btn, playbackRate, onStarted, myToken);
+    mediaUrl = await ttsMediaUrl(text, fishSpeed);
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
-    if (String(e?.message || '').includes('needs tap')) throw e;
-    if (ttsAudio && ttsAudio.currentTime > 0.2) throw e;
-    assertLive();
-    ttsAbort = new AbortController();
-    const blobUrl = await ensureTtsObjectUrl(text, voice, ttsAbort.signal, fishSpeed);
-    assertLive();
-    if (!blobUrl) throw e;
-    ttsObjectUrl = blobUrl;
-    ttsAudio = useSharedPlayback(blobUrl);
-    await playTtsElement(btn, playbackRate, onStarted, myToken);
+    mediaUrl = '';
   }
+  assertLive();
+  if (mediaUrl) {
+    ttsObjectUrl = mediaUrl;
+    ttsAudio = useSharedPlayback(mediaUrl);
+    rememberStreamedTts(key, mediaUrl, ttsAudio);
+    assertLive();
+    try {
+      await playTtsElement(btn, playbackRate, onStarted, myToken);
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError') throw e;
+      if (String(e?.message || '').includes('needs tap')) throw e;
+      if (ttsAudio && ttsAudio.currentTime > 0.2) throw e;
+    }
+  }
+  assertLive();
+  ttsAbort = new AbortController();
+  const blobUrl = await ensureTtsObjectUrl(text, voice, ttsAbort.signal, fishSpeed);
+  assertLive();
+  if (!blobUrl) throw new Error('audio stalled');
+  ttsObjectUrl = blobUrl;
+  ttsAudio = useSharedPlayback(blobUrl);
+  await playTtsElement(btn, playbackRate, onStarted, myToken);
 }
 
 /** Play a preloaded Audio element with no fetch gap (used to chain Q → answers). */
