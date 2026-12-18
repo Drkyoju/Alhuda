@@ -1975,6 +1975,30 @@ function ttsMediaUrl(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
 }
 
 const ttsPreloadUrls = new Set();
+const TTS_PRELOAD_MAX = 8;
+
+function releaseTtsPreload(url) {
+  const audio = ttsPreloadedAudio.get(url);
+  if (audio) {
+    try {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    } catch { /* ignore */ }
+  }
+  ttsPreloadedAudio.delete(url);
+  ttsPreloadUrls.delete(url);
+}
+
+/** Drop warmed elements we are not about to play. The HTTP cache keeps the bytes. */
+function releaseTtsPreloadsExcept(keepUrl) {
+  for (const url of [...ttsPreloadedAudio.keys()]) {
+    if (!String(url).includes('/api/tts')) continue;
+    if (keepUrl && (url === keepUrl || sameMediaSrc(url, keepUrl))) continue;
+    releaseTtsPreload(url);
+  }
+}
+
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
@@ -1985,7 +2009,15 @@ function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
     const warm = makePlayableAudio(url);
     warm.preload = 'auto';
     ttsPreloadedAudio.set(url, warm);
-  } catch { /* ignore */ }
+  } catch {
+    ttsPreloadUrls.delete(url);
+    return;
+  }
+  const urls = [...ttsPreloadedAudio.keys()].filter((key) => String(key).includes('/api/tts'));
+  while (urls.length > TTS_PRELOAD_MAX) {
+    const oldest = urls.shift();
+    if (oldest && oldest !== url) releaseTtsPreload(oldest);
+  }
 }
 
 /** One lesson line, started while the student is still on the start screen. */
@@ -1998,7 +2030,13 @@ function warmFirstRoundQuestion() {
     try {
       await ensureSpeechMapsLoaded();
       if (token !== warmFirstRoundToken || !voiceOn) return;
+      const fromEl = document.getElementById('q-from-input');
+      const toEl = document.getElementById('q-to-input');
+      const fromBefore = fromEl ? fromEl.value : null;
+      const toBefore = toEl ? toEl.value : null;
       const q = getQuestionsForGame()[0];
+      if (fromEl && fromBefore != null) fromEl.value = fromBefore;
+      if (toEl && toBefore != null) toEl.value = toBefore;
       if (!q) return;
       const { questionText } = buildQuestionSpeechParts(q);
       const prose = prepareQuestionFishProse(q, questionText);
@@ -2054,6 +2092,31 @@ async function putTtsBlobInIdb(key, blob) {
   } catch (e) {
     console.warn('tts idb put:', e);
   }
+}
+
+/** Copy a finished GET /api/tts from the HTTP cache into memory and IndexedDB. */
+function rememberStreamedTts(key, mediaUrl, el) {
+  if (!key || !mediaUrl || ttsBlobMemoryCache.has(key)) return;
+  let started = false;
+  const save = () => {
+    if (started || ttsBlobMemoryCache.has(key)) return;
+    if (el && el.networkState === 2) return;
+    started = true;
+    void (async () => {
+      try {
+        const res = await fetch(mediaUrl, { cache: 'only-if-cached', mode: 'same-origin' });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (!(await ttsBlobLooksLikeMp3(blob))) return;
+        if (ttsBlobMemoryCache.has(key)) return;
+        rememberTtsObjectUrl(key, URL.createObjectURL(blob));
+        void putTtsBlobInIdb(key, blob);
+      } catch { /* cache miss must not start a second Fish call */ }
+    })();
+  };
+  if (!el) return;
+  el.addEventListener('canplaythrough', save);
+  el.addEventListener('ended', save);
 }
 
 function rememberTtsObjectUrl(key, objectUrl) {
@@ -4588,6 +4651,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     quranAudio.playbackRate = QURAN_PLAYBACK_RATE;
     quranAudio.preservesPitch = true;
     await quranAudio.play();
+    setQuranReciteStatus(null, 'ready');
     await new Promise((resolve, reject) => {
       quranAudio.onended = resolve;
       quranAudio.onerror = () => reject(new Error('quran audio error'));
@@ -4615,6 +4679,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     }
   }
   if (playToken !== quranPlayToken) return;
+  setQuranReciteStatus(null, '');
   if (typeof showToast === 'function') showToast('تعذّر تشغيل التلاوة — تحقق من الاتصال', 'err');
   console.warn('quran play failed:', lastErr);
   if (btn) btn.classList.remove('playing');
@@ -4796,9 +4861,17 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
   if (btn) btn.classList.add('speaking');
   try {
     assertTtsSpeakToken(speakToken);
-    await el.play();
+    let playTimer = null;
+    await Promise.race([
+      el.play(),
+      new Promise((_, reject) => {
+        playTimer = setTimeout(() => reject(new Error('audio stalled')), 6000);
+      }),
+    ]);
+    if (playTimer) clearTimeout(playTimer);
   } catch (first) {
     assertTtsSpeakToken(speakToken);
+    if (String(first?.message || '') === 'audio stalled') throw first;
     unlockTtsAudio();
     try {
       await el.play();
@@ -4819,8 +4892,23 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
       reject(ttsAbortError());
       return;
     }
-    el.onended = () => resolve();
+    let stallTimer = setTimeout(() => {
+      if (el.currentTime > 0.05) return;
+      reject(new Error('audio stalled'));
+    }, 6000);
+    const clearStall = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = null;
+    };
+    el.addEventListener('timeupdate', () => {
+      if (el.currentTime > 0.05) clearStall();
+    });
+    el.onended = () => {
+      clearStall();
+      resolve();
+    };
     el.onerror = () => {
+      clearStall();
       if (ttsAudio !== el || (speakToken != null && speakToken !== hybridSpeechToken)) {
         reject(ttsAbortError());
         return;
@@ -4879,14 +4967,17 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
   // are the first sound. A full blob wait held long questions silent for seconds.
   const mediaUrl = ttsMediaUrl(text, fishSpeed);
   assertLive();
+  releaseTtsPreloadsExcept(mediaUrl);
   ttsObjectUrl = mediaUrl;
   ttsAudio = useSharedPlayback(mediaUrl);
+  rememberStreamedTts(key, mediaUrl, ttsAudio);
   assertLive();
   try {
     await playTtsElement(btn, playbackRate, onStarted, myToken);
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
     if (String(e?.message || '').includes('needs tap')) throw e;
+    if (ttsAudio && ttsAudio.currentTime > 0.2) throw e;
     assertLive();
     ttsAbort = new AbortController();
     const blobUrl = await ensureTtsObjectUrl(text, voice, ttsAbort.signal, fishSpeed);
