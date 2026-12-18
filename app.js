@@ -1829,17 +1829,14 @@ let TTS_VOICE = TTS_FISH_VOICE;
 /** Bump when the lesson voice changes so IndexedDB does not replay the previous voice. */
 const TTS_CACHE_VER = 'v87';
 /**
- * Lesson Fish TTS only — mild gain + soft limiter (no HP/presence EQ).
- * Never applied to Quran Hudhaify.
+ * Lesson Fish and Hudhaify play on one HTML media element.
+ * A Web Audio gain stage (createMediaElementSource) took the sound off that
+ * element: a suspended context, or an iPhone mute switch, left the quiz silent.
  */
-const TTS_PLAYBACK_GAIN = 1.6;
 /** Fish prosody for questions — snappy start, still natural (matches worker default). */
 const TTS_FISH_SPEED_QUESTION = 1.08;
 /** Fish prosody for answers/options/TF — slight bump so options feel brisk. */
 const TTS_FISH_SPEED_ANSWER = 1.12;
-let ttsAudioGraph = null; // { source, nodes[] }
-/** createMediaElementSource may only bind once per element — reuse across replays. */
-const ttsMediaSources = new WeakMap(); // HTMLMediaElement -> MediaElementAudioSourceNode
 let ttsStatusReadyPromise = null;
 /** AbortController for background (next-Q / answer) warms — cancelled when current Q speaks. */
 let ttsBackgroundWarmAbort = null;
@@ -1923,6 +1920,36 @@ function makePlayableAudio(src) {
   a.setAttribute('webkit-playsinline', 'true');
   try { a.muted = false; a.volume = 1; } catch { /* ignore */ }
   if (src) a.src = src;
+  return a;
+}
+
+/**
+ * 20 ms of PCM silence. The old unlock clip was a truncated MP3: play() rejected
+ * it (NotSupportedError), so the tap never opened the media session.
+ */
+const TTS_UNLOCK_SRC = 'data:audio/wav;base64,UklGRmQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+/** The element play() ran on during a tap. iOS will not sound a different element after await. */
+let sharedPlaybackEl = null;
+let sharedPlaybackUnlocked = false;
+
+function getSharedPlaybackEl() {
+  if (!sharedPlaybackEl) sharedPlaybackEl = makePlayableAudio('');
+  return sharedPlaybackEl;
+}
+
+function useSharedPlayback(src) {
+  const a = getSharedPlaybackEl();
+  a.onended = null;
+  a.onerror = null;
+  try { a.pause(); } catch { /* ignore */ }
+  try { a.muted = false; a.volume = 1; a.playbackRate = 1; } catch { /* ignore */ }
+  a.preload = 'auto';
+  a.playsInline = true;
+  const next = String(src || '');
+  if (next && a.src !== next) a.src = next;
+  else if (next) {
+    try { a.currentTime = 0; } catch { /* ignore */ }
+  }
   return a;
 }
 
@@ -4525,7 +4552,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
 
   const tryPlay = async (src) => {
     if (playToken !== quranPlayToken) return;
-    quranAudio = makePlayableAudio(src);
+    quranAudio = useSharedPlayback(src);
     quranAudio.preload = 'auto';
     quranAudio.playbackRate = QURAN_PLAYBACK_RATE;
     quranAudio.preservesPitch = true;
@@ -4696,65 +4723,11 @@ function updateQuranReciteSlot(q) {
 
 
 
-function disconnectTtsAudioGraph() {
-  if (!ttsAudioGraph) return;
-  const { source, nodes } = ttsAudioGraph;
-  ttsAudioGraph = null;
-  // Keep MediaElementSource alive in WeakMap — only detach from the mild loudness chain.
-  try { source?.disconnect(); } catch { /* ignore */ }
-  for (const n of nodes || []) {
-    try { n.disconnect(); } catch { /* ignore */ }
-  }
-}
-
-/**
- * Mild lesson Fish loudness via Web Audio (gain ~1.6 + soft limiter).
- * No highpass/presence EQ — those made v267 sound سيء. Quran Hudhaify must NOT call this.
- */
-function routeTtsThroughMildBoost(audioEl) {
-  if (!audioEl) return;
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') void audioCtx.resume();
-    disconnectTtsAudioGraph();
-    let source = ttsMediaSources.get(audioEl);
-    if (!source) {
-      source = audioCtx.createMediaElementSource(audioEl);
-      ttsMediaSources.set(audioEl, source);
-    }
-    const nodes = [];
-    try {
-      const gain = audioCtx.createGain();
-      gain.gain.value = TTS_PLAYBACK_GAIN;
-      nodes.push(gain);
-      // Soft limiter after gain — catches peaks without crushing.
-      const limiter = audioCtx.createDynamicsCompressor();
-      limiter.threshold.value = -8;
-      limiter.knee.value = 10;
-      limiter.ratio.value = 4;
-      limiter.attack.value = 0.003;
-      limiter.release.value = 0.18;
-      nodes.push(limiter);
-      source.connect(gain);
-      gain.connect(limiter);
-      limiter.connect(audioCtx.destination);
-      ttsAudioGraph = { source, nodes };
-    } catch (chainErr) {
-      try { source.connect(audioCtx.destination); } catch { /* ignore */ }
-      ttsAudioGraph = { source, nodes: [] };
-      console.warn('tts mild boost fallback:', chainErr);
-    }
-  } catch (e) {
-    console.warn('tts mild boost unavailable:', e);
-  }
-}
-
 function clearTtsAudio(btn) {
   if (ttsAbort) {
     ttsAbort.abort();
     ttsAbort = null;
   }
-  disconnectTtsAudioGraph();
   if (ttsAudio) {
     ttsAudio.onended = null;
     ttsAudio.onerror = null;
@@ -4793,8 +4766,6 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
   const el = ttsAudio;
   try { el.playbackRate = playbackRate; } catch { /* ignore */ }
   try { el.muted = false; el.volume = 1; } catch { /* ignore */ }
-  // Lesson Fish only (this helper). Quran path never enters here.
-  routeTtsThroughMildBoost(el);
   if (btn) btn.classList.add('speaking');
   try {
     assertTtsSpeakToken(speakToken);
@@ -4857,7 +4828,7 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
         : '';
       const direct = `${bakedUrl}${bust}`;
       ttsObjectUrl = direct;
-      ttsAudio = makePlayableAudio(direct);
+      ttsAudio = useSharedPlayback(direct);
       await playTtsElement(btn, playbackRate, onStarted, myToken);
       void ensureTtsObjectUrl(text, voice, undefined, fishSpeed).catch(() => {});
       return;
@@ -4876,7 +4847,7 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
   assertLive();
   if (!url) throw new Error('empty audio');
   ttsObjectUrl = url;
-  ttsAudio = makePlayableAudio(url);
+  ttsAudio = useSharedPlayback(url);
   assertLive();
   await playTtsElement(btn, playbackRate, onStarted, myToken);
 }
@@ -4886,15 +4857,13 @@ async function playPreloadedAudio(audio, btn, playbackRate = TTS_DEFAULT_PLAYBAC
   if (!audio) return;
   assertTtsSpeakToken(speakToken);
   // Swap in without aborting in-flight prefetches (clearTtsAudio aborts ttsAbort).
-  if (ttsAudio) {
+  if (ttsAudio && ttsAudio !== getSharedPlaybackEl()) {
     ttsAudio.onended = null;
     ttsAudio.onerror = null;
     ttsAudio.pause();
   }
-  disconnectTtsAudioGraph();
-  // Fresh element preferred — MediaElementSource binds once; warm clones may already be wired.
   const src = audio.src || '';
-  ttsAudio = src ? makePlayableAudio(src) : audio;
+  ttsAudio = src ? useSharedPlayback(src) : audio;
   ttsObjectUrl = src || ttsObjectUrl;
   await playTtsElement(btn, playbackRate, onStarted, speakToken);
 }
@@ -5074,12 +5043,23 @@ function unlockTtsAudio() {
     src.start(0);
   } catch { /* ignore */ }
   try {
-    const silent = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRwmHAAAAAAD/+1DEAAAGAAGkAAAAIAAANIAAAAQAAAaQAAAAgAAA0gAAABExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
-    const a = makePlayableAudio(silent);
-    a.volume = 0.01;
+    const a = getSharedPlaybackEl();
+    // A second tap must not cut off a clip that already started.
+    if (!a.paused && a.src && !String(a.src).startsWith('data:')) return;
+    if (sharedPlaybackUnlocked && !String(a.src || '').startsWith('data:')) return;
+    a.muted = false;
+    a.volume = 1;
+    const srcNow = String(a.src || '');
+    // Empty src, or a page URL some browsers report, is not a playable file.
+    if (!srcNow.startsWith('blob:') && srcNow !== TTS_UNLOCK_SRC) a.src = TTS_UNLOCK_SRC;
     const p = a.play();
     if (p && typeof p.then === 'function') {
-      p.then(() => { try { a.pause(); } catch { /* ignore */ } }).catch(() => {});
+      p.then(() => {
+        sharedPlaybackUnlocked = true;
+        if (String(a.src || '').startsWith('data:')) {
+          try { a.pause(); } catch { /* ignore */ }
+        }
+      }).catch(() => {});
     }
   } catch { /* ignore */ }
 }
