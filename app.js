@@ -2039,13 +2039,27 @@ function trimTtsPreloadSlots() {
   }
 }
 
+function dropPreloadSlot(slot) {
+  const idx = ttsPreloadSlots.indexOf(slot);
+  if (idx >= 0) ttsPreloadSlots.splice(idx, 1);
+  if (slot?.url) releaseTtsPreload(slot.url);
+}
+
+function preloadSlotIsLive(slot) {
+  if (!slot) return false;
+  if (slot.pending) return true;
+  if (!slot.url || !ttsPreloadedAudio.has(slot.url)) return false;
+  const cached = ttsTicketUrls.get(slot.key);
+  return !!(cached && cached.exp > Date.now());
+}
+
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
   const key = ttsTicketCacheKey(clean, fishSpeed);
   const existing = ttsPreloadSlots.find((slot) => slot.key === key);
-  if (existing) {
-    // The answer chain asks for the same clip again. Refresh it; do not spend another slot.
+  if (existing && preloadSlotIsLive(existing)) {
+    // The answer chain asks for the same live clip again. Refresh it; do not spend another slot.
     const idx = ttsPreloadSlots.indexOf(existing);
     if (idx >= 0 && idx !== ttsPreloadSlots.length - 1) {
       ttsPreloadSlots.splice(idx, 1);
@@ -2053,8 +2067,9 @@ function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
     }
     return;
   }
+  if (existing) dropPreloadSlot(existing);
   // Request order, not completion order, so a slow older warm cannot evict a newer clip.
-  const slot = { key, url: '' };
+  const slot = { key, url: '', pending: true };
   ttsPreloadSlots.push(slot);
   trimTtsPreloadSlots();
   void (async () => {
@@ -2064,10 +2079,10 @@ function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
     } catch {
       url = '';
     }
+    slot.pending = false;
     if (!ttsPreloadSlots.includes(slot)) return;
     if (!url || ttsPreloadUrls.has(url)) {
-      const idx = ttsPreloadSlots.indexOf(slot);
-      if (idx >= 0) ttsPreloadSlots.splice(idx, 1);
+      dropPreloadSlot(slot);
       return;
     }
     slot.url = url;
@@ -2077,8 +2092,7 @@ function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
       warm.preload = 'auto';
       ttsPreloadedAudio.set(url, warm);
     } catch {
-      ttsPreloadUrls.delete(url);
-      slot.url = '';
+      dropPreloadSlot(slot);
     }
   })();
 }
