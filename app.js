@@ -5090,14 +5090,23 @@ function unlockTtsAudio() {
   } catch { /* ignore */ }
   try {
     const a = getSharedPlaybackEl();
+    const srcNow = String(a.src || '');
+    const playable = srcNow.startsWith('blob:')
+      || srcNow.includes('/api/tts')
+      || srcNow.includes('/api/quran-audio')
+      || /\.(mp3|wav|m4a|ogg)(\?|$)/i.test(srcNow);
     // A second tap must not cut off a clip that already started.
-    if (!a.paused && a.src && !String(a.src).startsWith('data:')) return;
-    if (sharedPlaybackUnlocked && !String(a.src || '').startsWith('data:')) return;
+    if (playable && !a.paused) return;
+    if (sharedPlaybackUnlocked && playable) return;
     a.muted = false;
     a.volume = 1;
-    const srcNow = String(a.src || '');
-    // Empty src, or a page URL some browsers report, is not a playable file.
-    if (!srcNow.startsWith('blob:') && srcNow !== TTS_UNLOCK_SRC) a.src = TTS_UNLOCK_SRC;
+    // play() on a paused lesson/blob restarts that clip. The unlock WAV is
+    // the only source this gesture may start, unless play() just failed on a
+    // clip that has not begun (currentTime still 0) and needs the same tap.
+    const replayRisk = playable && (a.currentTime > 0.05 || a.ended);
+    if (!playable || replayRisk) {
+      if (srcNow !== TTS_UNLOCK_SRC) a.src = TTS_UNLOCK_SRC;
+    }
     const p = a.play();
     if (p && typeof p.then === 'function') {
       p.then(() => {
