@@ -136,6 +136,60 @@ function rateLimited(res, req) {
   sendJson(res, 429, { ok: false, error: 'Too many requests' });
 }
 
+/**
+ * `<audio src="/api/tts?text=…">` on another site is a no-preflight GET and would
+ * spend the shared Fish key once per visitor. Browsers send Sec-Fetch-Site and
+ * scripts cannot change it. Missing means curl, Playwright, or an old browser.
+ */
+function rejectCrossSiteTts(req, res) {
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site !== 'cross-site' && site !== 'same-site') return false;
+  res.status(403).set(JSON_HEADERS).send(JSON.stringify({
+    ok: false,
+    error: 'Cross-site TTS is not allowed',
+  }));
+  return true;
+}
+
+const ttsTickets = new Map();
+const TTS_TICKET_TTL_MS = 10 * 60 * 1000;
+// Memory ceiling only. Expired rows are removed first, and a read refreshes
+// the row so a clip that is still playing is not the one that gets dropped.
+const TTS_TICKET_MAX = 8000;
+
+function sweepExpiredTtsTickets(now = Date.now()) {
+  for (const [id, row] of ttsTickets) {
+    if (row.exp < now) ttsTickets.delete(id);
+  }
+}
+
+function issueTtsTicket(text, speed) {
+  const now = Date.now();
+  sweepExpiredTtsTickets(now);
+  const ticket = crypto.randomBytes(18).toString('base64url');
+  ttsTickets.set(ticket, { text, speed, exp: now + TTS_TICKET_TTL_MS });
+  while (ttsTickets.size > TTS_TICKET_MAX) {
+    const oldest = ttsTickets.keys().next().value;
+    if (!oldest || oldest === ticket) break;
+    ttsTickets.delete(oldest);
+  }
+  return ticket;
+}
+
+function readTtsTicket(ticket) {
+  const row = ttsTickets.get(ticket);
+  if (!row) return null;
+  const now = Date.now();
+  if (row.exp < now) {
+    ttsTickets.delete(ticket);
+    return null;
+  }
+  row.exp = now + TTS_TICKET_TTL_MS;
+  ttsTickets.delete(ticket);
+  ttsTickets.set(ticket, row);
+  return row;
+}
+
 function envBag() {
   return process.env;
 }
@@ -228,12 +282,13 @@ app.get('/api/tts-status', (req, res) => {
   });
 });
 
-app.post('/api/tts', async (req, res) => {
+async function handleTts(req, res, textRaw, speedRaw) {
+  if (rejectCrossSiteTts(req, res)) return;
   setCors(res, req);
   if (!rateLimit(req, 'tts', 200, 60000)) return rateLimited(res, req);
 
   const env = envBag();
-  const textRaw = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  textRaw = typeof textRaw === 'string' ? textRaw.trim() : '';
   if (!textRaw) return sendJson(res, 400, { ok: false, error: 'Missing text' });
 
   const text = prepareFishTtsText(textRaw);
@@ -246,7 +301,8 @@ app.post('/api/tts', async (req, res) => {
   if (lemmaClip) {
     res.status(200);
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'private, no-store');
+    // Text is in the URL, so the browser can reuse a preload for the next question.
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
     res.setHeader('X-TTS-Model', 'lemma-clip');
     res.setHeader('X-TTS-Voice', clipHeaderToken(lemmaClip.voiceId, LEMMA_CLIP_VOICE_ID));
@@ -266,7 +322,7 @@ app.post('/api/tts', async (req, res) => {
 
   try {
     const fishVoice = resolveFishVoiceId(null, env);
-    const reqSpeed = Number(req.body?.speed);
+    const reqSpeed = Number(speedRaw);
     const fishOpts =
       Number.isFinite(reqSpeed) && reqSpeed >= 0.5 && reqSpeed <= 2
         ? { speed: reqSpeed }
@@ -274,7 +330,7 @@ app.post('/api/tts', async (req, res) => {
     const stream = await synthesizeFishArabicSpeech(textRaw, fishVoice, env, fishOpts);
     res.status(200);
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-TTS-Provider', 'fish');
     res.setHeader('X-TTS-Model', resolveFishModel(env));
     res.setHeader('X-TTS-Voice', fishVoice);
@@ -297,6 +353,34 @@ app.post('/api/tts', async (req, res) => {
     const msg = String(err?.message || 'TTS failed').slice(0, 200);
     if (!res.headersSent) sendJson(res, 502, { ok: false, error: msg });
   }
+}
+
+app.post('/api/tts-ticket', (req, res) => {
+  if (rejectCrossSiteTts(req, res)) return;
+  setCors(res, req);
+  if (!rateLimit(req, 'tts-ticket', 200, 60000)) return rateLimited(res, req);
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text) return sendJson(res, 400, { ok: false, error: 'Missing text' });
+  if (text.length > TTS_MAX_CHARS * 4) return sendJson(res, 400, { ok: false, error: 'Text too long' });
+  const speed = req.body?.speed;
+  sendJson(res, 200, { ok: true, ticket: issueTtsTicket(text, speed) });
+});
+
+app.get('/api/tts', (req, res) => {
+  if (rejectCrossSiteTts(req, res)) return;
+  // Lesson text in the query is embeddable and shows up in logs and Referer.
+  if (typeof req.query.text === 'string' && req.query.text.trim()) {
+    return sendJson(res, 403, { ok: false, error: 'TTS text must stay in a same-origin ticket' });
+  }
+  const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+  const row = readTtsTicket(ticket);
+  if (!row) return sendJson(res, 404, { ok: false, error: 'TTS ticket expired' });
+  return handleTts(req, res, row.text, row.speed);
+});
+
+app.post('/api/tts', (req, res) => {
+  const text = typeof req.body?.text === 'string' ? req.body.text : '';
+  return handleTts(req, res, text, req.body?.speed);
 });
 
 app.get('/api/quran-audio', async (req, res) => {
