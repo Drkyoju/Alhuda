@@ -1964,6 +1964,18 @@ function useSharedPlayback(src) {
 
 const ttsTicketUrls = new Map();
 const TTS_TICKET_URL_MAX = 40;
+// Shorter than the server ticket (10 min) so a cached URL is not reused after it expires.
+const TTS_TICKET_URL_TTL_MS = 8 * 60 * 1000;
+
+function ttsTicketCacheKey(text, fishSpeed) {
+  const sp = Number(fishSpeed);
+  const speedKey = Number.isFinite(sp) ? String(sp) : '';
+  return `${speedKey}\n${String(text || '').trim()}`;
+}
+
+function forgetTtsMediaUrl(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
+  ttsTicketUrls.delete(ttsTicketCacheKey(text, fishSpeed));
+}
 
 /**
  * Same-origin ticket, then GET /api/tts?ticket= so playback starts on the first
@@ -1973,10 +1985,11 @@ const TTS_TICKET_URL_MAX = 40;
 function ttsMediaUrl(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   const sp = Number(fishSpeed);
-  const speedKey = Number.isFinite(sp) ? String(sp) : '';
-  const cacheKey = `${speedKey}\n${clean}`;
+  const cacheKey = ttsTicketCacheKey(clean, fishSpeed);
   const cached = ttsTicketUrls.get(cacheKey);
-  if (cached) return cached;
+  if (cached && cached.exp > Date.now()) return cached.pending;
+  if (cached) ttsTicketUrls.delete(cacheKey);
+  const exp = Date.now() + TTS_TICKET_URL_TTL_MS;
   const pending = (async () => {
     const body = { text: clean };
     if (Number.isFinite(sp) && Math.abs(sp - TTS_FISH_SPEED_QUESTION) > 0.001) body.speed = sp;
@@ -1991,18 +2004,19 @@ function ttsMediaUrl(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
     if (!ticket) throw new Error('tts ticket');
     return `/api/tts?ticket=${encodeURIComponent(ticket)}&v=${encodeURIComponent(TTS_CACHE_VER)}`;
   })();
-  ttsTicketUrls.set(cacheKey, pending);
+  ttsTicketUrls.set(cacheKey, { pending, exp });
   if (ttsTicketUrls.size > TTS_TICKET_URL_MAX) {
     const oldest = ttsTicketUrls.keys().next().value;
     if (oldest && oldest !== cacheKey) ttsTicketUrls.delete(oldest);
   }
   pending.catch(() => {
-    if (ttsTicketUrls.get(cacheKey) === pending) ttsTicketUrls.delete(cacheKey);
+    if (ttsTicketUrls.get(cacheKey)?.pending === pending) ttsTicketUrls.delete(cacheKey);
   });
   return pending;
 }
 
 const ttsPreloadUrls = new Set();
+const ttsPreloadSlots = [];
 const TTS_PRELOAD_MAX = 8;
 
 function releaseTtsPreload(url) {
@@ -2018,17 +2032,34 @@ function releaseTtsPreload(url) {
   ttsPreloadUrls.delete(url);
 }
 
+function trimTtsPreloadSlots() {
+  while (ttsPreloadSlots.length > TTS_PRELOAD_MAX) {
+    const oldest = ttsPreloadSlots.shift();
+    if (oldest?.url) releaseTtsPreload(oldest.url);
+  }
+}
+
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
+  // Request order, not completion order, so a slow older warm cannot evict a newer clip.
+  const slot = { url: '' };
+  ttsPreloadSlots.push(slot);
+  trimTtsPreloadSlots();
   void (async () => {
     let url = '';
     try {
       url = await ttsMediaUrl(clean, fishSpeed);
     } catch {
+      url = '';
+    }
+    if (!ttsPreloadSlots.includes(slot)) return;
+    if (!url || ttsPreloadUrls.has(url)) {
+      const idx = ttsPreloadSlots.indexOf(slot);
+      if (idx >= 0) ttsPreloadSlots.splice(idx, 1);
       return;
     }
-    if (!url || ttsPreloadUrls.has(url)) return;
+    slot.url = url;
     ttsPreloadUrls.add(url);
     try {
       const warm = makePlayableAudio(url);
@@ -2036,12 +2067,7 @@ function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
       ttsPreloadedAudio.set(url, warm);
     } catch {
       ttsPreloadUrls.delete(url);
-      return;
-    }
-    const urls = [...ttsPreloadedAudio.keys()].filter((key) => String(key).includes('/api/tts'));
-    while (urls.length > TTS_PRELOAD_MAX) {
-      const oldest = urls.shift();
-      if (oldest && oldest !== url) releaseTtsPreload(oldest);
+      slot.url = '';
     }
   })();
 }
@@ -5059,6 +5085,23 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
       if (e?.name === 'AbortError') throw e;
       if (String(e?.message || '').includes('needs tap')) throw e;
       if (ttsAudio && ttsAudio.currentTime > 0.2) throw e;
+      // A restarted server or an expired ticket 404s. Drop it and mint once more.
+      forgetTtsMediaUrl(text, fishSpeed);
+      try {
+        mediaUrl = await ttsMediaUrl(text, fishSpeed);
+        assertLive();
+        if (mediaUrl) {
+          ttsObjectUrl = mediaUrl;
+          ttsAudio = useSharedPlayback(mediaUrl);
+          rememberStreamedTts(key, mediaUrl, ttsAudio);
+          await playTtsElement(btn, playbackRate, onStarted, myToken);
+          return;
+        }
+      } catch (again) {
+        if (again?.name === 'AbortError') throw again;
+        if (String(again?.message || '').includes('needs tap')) throw again;
+        if (ttsAudio && ttsAudio.currentTime > 0.2) throw again;
+      }
     }
   }
   assertLive();

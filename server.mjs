@@ -153,13 +153,24 @@ function rejectCrossSiteTts(req, res) {
 
 const ttsTickets = new Map();
 const TTS_TICKET_TTL_MS = 10 * 60 * 1000;
-const TTS_TICKET_MAX = 400;
+// Memory ceiling only. Expired rows are removed first, and a read refreshes
+// the row so a clip that is still playing is not the one that gets dropped.
+const TTS_TICKET_MAX = 8000;
+
+function sweepExpiredTtsTickets(now = Date.now()) {
+  for (const [id, row] of ttsTickets) {
+    if (row.exp < now) ttsTickets.delete(id);
+  }
+}
 
 function issueTtsTicket(text, speed) {
+  const now = Date.now();
+  sweepExpiredTtsTickets(now);
   const ticket = crypto.randomBytes(18).toString('base64url');
-  ttsTickets.set(ticket, { text, speed, exp: Date.now() + TTS_TICKET_TTL_MS });
+  ttsTickets.set(ticket, { text, speed, exp: now + TTS_TICKET_TTL_MS });
   while (ttsTickets.size > TTS_TICKET_MAX) {
     const oldest = ttsTickets.keys().next().value;
+    if (!oldest || oldest === ticket) break;
     ttsTickets.delete(oldest);
   }
   return ticket;
@@ -168,10 +179,14 @@ function issueTtsTicket(text, speed) {
 function readTtsTicket(ticket) {
   const row = ttsTickets.get(ticket);
   if (!row) return null;
-  if (row.exp < Date.now()) {
+  const now = Date.now();
+  if (row.exp < now) {
     ttsTickets.delete(ticket);
     return null;
   }
+  row.exp = now + TTS_TICKET_TTL_MS;
+  ttsTickets.delete(ticket);
+  ttsTickets.set(ticket, row);
   return row;
 }
 
