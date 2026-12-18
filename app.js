@@ -1937,6 +1937,15 @@ function getSharedPlaybackEl() {
   return sharedPlaybackEl;
 }
 
+function sameMediaSrc(current, next) {
+  if (!next) return false;
+  try {
+    return new URL(String(current || ''), location.href).href === new URL(String(next), location.href).href;
+  } catch {
+    return String(current || '') === String(next);
+  }
+}
+
 function useSharedPlayback(src) {
   const a = getSharedPlaybackEl();
   a.onended = null;
@@ -1946,11 +1955,58 @@ function useSharedPlayback(src) {
   a.preload = 'auto';
   a.playsInline = true;
   const next = String(src || '');
-  if (next && a.src !== next) a.src = next;
-  else if (next) {
+  if (next && !sameMediaSrc(a.src, next)) a.src = next;
+  else if (next && (a.paused || a.ended)) {
     try { a.currentTime = 0; } catch { /* ignore */ }
   }
   return a;
+}
+
+/** GET /api/tts so the element can start on the first frames instead of the finished file. */
+function ttsMediaUrl(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
+  const params = new URLSearchParams();
+  params.set('text', String(text || ''));
+  params.set('v', TTS_CACHE_VER);
+  const sp = Number(fishSpeed);
+  if (Number.isFinite(sp) && Math.abs(sp - TTS_FISH_SPEED_QUESTION) > 0.001) {
+    params.set('speed', String(sp));
+  }
+  return `/api/tts?${params.toString()}`;
+}
+
+const ttsPreloadUrls = new Set();
+function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
+  const clean = String(text || '').trim();
+  if (clean.length < 2) return;
+  const url = ttsMediaUrl(clean, fishSpeed);
+  if (ttsPreloadUrls.has(url)) return;
+  ttsPreloadUrls.add(url);
+  try {
+    const warm = makePlayableAudio(url);
+    warm.preload = 'auto';
+    ttsPreloadedAudio.set(url, warm);
+  } catch { /* ignore */ }
+}
+
+/** One lesson line, started while the student is still on the start screen. */
+let warmFirstRoundToken = 0;
+function warmFirstRoundQuestion() {
+  if (!voiceOn || navigator.onLine === false) return;
+  if (!document.getElementById('q-from-input')) return;
+  const token = ++warmFirstRoundToken;
+  void (async () => {
+    try {
+      await ensureSpeechMapsLoaded();
+      if (token !== warmFirstRoundToken || !voiceOn) return;
+      const q = getQuestionsForGame()[0];
+      if (!q) return;
+      const { questionText } = buildQuestionSpeechParts(q);
+      const prose = prepareQuestionFishProse(q, questionText);
+      if (prose && prose.length >= 2) preloadTtsMedia(prose, TTS_FISH_SPEED_QUESTION);
+      const verse = getPrimaryVerseKeyForQuestion(q);
+      if (verse) void fetchQuranAudioObjectUrl(verse).catch(() => {});
+    } catch { /* setup not ready */ }
+  })();
 }
 
 function openTtsIdb() {
@@ -2367,10 +2423,8 @@ function prefetchTtsText(text, voice = TTS_VOICE, signal, fishSpeed = TTS_FISH_S
     const clean = prepareTtsPayload(text);
     if (!clean || clean.length < 2) return;
     const key = ttsCacheKey(clean, voice, fishSpeed);
-    if (ttsBlobMemoryCache.has(key) || ttsPrefetchInFlight.has(key)) return;
-    // Background warms are abortable; current-Q callers pass undefined signal.
-    const sig = signal === undefined ? backgroundTtsSignal() : signal;
-    void fetchTtsBlob(clean, voice, sig || undefined, fishSpeed).catch(() => {});
+    if (ttsBlobMemoryCache.has(key)) return;
+    preloadTtsMedia(clean, fishSpeed);
   });
 }
 
@@ -2419,17 +2473,7 @@ function kickCurrentQuestionTts(q) {
     const { questionText } = buildQuestionSpeechParts(q);
     // Same Fish prose as speakQuestion (incl. ayah-strip) so kick hits the play cache key.
     const qClean = prepareQuestionFishProse(q, questionText);
-    if (qClean && qClean.length >= 2) {
-      const key = ttsCacheKey(qClean, TTS_VOICE, TTS_FISH_SPEED_QUESTION);
-      // Abortable: stopSpeaking / navigate must cancel this fetch join.
-      if (!ttsBlobMemoryCache.has(key)) {
-        try {
-          await fetchTtsBlob(qClean, TTS_VOICE, kickSignal, TTS_FISH_SPEED_QUESTION);
-        } catch (e) {
-          if (e?.name === 'AbortError') return null;
-        }
-      }
-    }
+    // Playback sets this URL itself. Preloading it here as well would ask Fish twice.
     if (kickSignal.aborted || kickToken !== hybridSpeechToken) return null;
     if (state.questions?.[state.idx]?.id !== kickId) return null;
     return qClean || null;
@@ -2458,11 +2502,8 @@ async function warmQuestionSpeech(q, { allowAnswers = false, signal } = {}) {
     if (primaryVerse) void fetchQuranAudioObjectUrl(primaryVerse).catch(() => null);
     const qClean = prepareQuestionFishProse(q, questionText);
     try {
-      if (qClean && qClean.length >= 2) {
-        const key = ttsCacheKey(qClean, TTS_VOICE, TTS_FISH_SPEED_QUESTION);
-        if (!ttsBlobMemoryCache.has(key)) {
-          await fetchTtsBlob(qClean, TTS_VOICE, sig || undefined, TTS_FISH_SPEED_QUESTION).catch(() => null);
-        }
+      if (qClean && qClean.length >= 2 && !sig?.aborted) {
+        preloadTtsMedia(qClean, TTS_FISH_SPEED_QUESTION);
       }
       // Answers only when explicitly allowed (after current Q audio has started).
       if (allowAnswers) {
@@ -4533,21 +4574,11 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
   const playToken = quranPlayToken;
   if (btn) btn.classList.add('playing');
 
-  // Prefer prefetched blob for near-instant start.
-  let objectUrl = quranAudioBlobCache.get(quranBlobCacheKey(verseKey)) || null;
-  if (!objectUrl) {
-    try {
-      setQuranReciteStatus(null, 'loading');
-      objectUrl = await fetchQuranAudioObjectUrl(verseKey);
-      if (playToken !== quranPlayToken) return;
-      setQuranReciteStatus(null, objectUrl ? 'ready' : '');
-    } catch (e) {
-      console.warn('quran cache fetch:', e);
-      setQuranReciteStatus(null, '');
-    }
-  } else {
-    setQuranReciteStatus(null, 'ready');
-  }
+  // A cached blob starts at once. Otherwise play /api/quran-audio directly
+  // so Hudhaify is not held until the whole ayah has downloaded.
+  const objectUrl = quranAudioBlobCache.get(quranBlobCacheKey(verseKey)) || null;
+  if (objectUrl) setQuranReciteStatus(null, 'ready');
+  else setQuranReciteStatus(null, 'loading');
   if (playToken !== quranPlayToken) return;
 
   const tryPlay = async (src) => {
@@ -4563,18 +4594,10 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     });
   };
 
-  try {
-    if (objectUrl) {
-      await tryPlay(objectUrl);
-      return;
-    }
-  } catch (e) {
-    console.warn('quran cached play failed:', e);
-    stopQuranAudio();
-  }
-
+  const apiUrl = urls.find((u) => u.startsWith('/api/quran-audio')) || urls[0];
+  const ordered = objectUrl ? [objectUrl, ...urls] : [apiUrl, ...urls.filter((u) => u !== apiUrl)];
   let lastErr = null;
-  for (const url of urls) {
+  for (const url of ordered) {
     if (playToken !== quranPlayToken) return;
     try {
       await tryPlay(url);
@@ -4584,7 +4607,11 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     } catch (e) {
       lastErr = e;
       console.warn('quran play:', url, e);
-      stopQuranAudio();
+      if (quranAudio) {
+        quranAudio.onended = null;
+        quranAudio.onerror = null;
+        try { quranAudio.pause(); } catch { /* ignore */ }
+      }
     }
   }
   if (playToken !== quranPlayToken) return;
@@ -4837,19 +4864,38 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
       if (String(e?.message || '').includes('needs tap')) throw e;
     }
   }
-  // Memory / IDB / live /api/tts
+  // Memory hit from an earlier round — play at once.
   let url = ttsBlobMemoryCache.get(key) || null;
-  if (url) touchTtsMemoryCache(key);
-  if (!url) {
-    ttsAbort = new AbortController();
-    url = await ensureTtsObjectUrl(text, voice, ttsAbort.signal, fishSpeed);
+  if (url) {
+    touchTtsMemoryCache(key);
+    assertLive();
+    ttsObjectUrl = url;
+    ttsAudio = useSharedPlayback(url);
+    assertLive();
+    await playTtsElement(btn, playbackRate, onStarted, myToken);
+    return;
   }
+  // Stream GET: play() runs before the file has finished, so the first frames
+  // are the first sound. A full blob wait held long questions silent for seconds.
+  const mediaUrl = ttsMediaUrl(text, fishSpeed);
   assertLive();
-  if (!url) throw new Error('empty audio');
-  ttsObjectUrl = url;
-  ttsAudio = useSharedPlayback(url);
+  ttsObjectUrl = mediaUrl;
+  ttsAudio = useSharedPlayback(mediaUrl);
   assertLive();
-  await playTtsElement(btn, playbackRate, onStarted, myToken);
+  try {
+    await playTtsElement(btn, playbackRate, onStarted, myToken);
+  } catch (e) {
+    if (e?.name === 'AbortError') throw e;
+    if (String(e?.message || '').includes('needs tap')) throw e;
+    assertLive();
+    ttsAbort = new AbortController();
+    const blobUrl = await ensureTtsObjectUrl(text, voice, ttsAbort.signal, fishSpeed);
+    assertLive();
+    if (!blobUrl) throw e;
+    ttsObjectUrl = blobUrl;
+    ttsAudio = useSharedPlayback(blobUrl);
+    await playTtsElement(btn, playbackRate, onStarted, myToken);
+  }
 }
 
 /** Play a preloaded Audio element with no fetch gap (used to chain Q → answers). */
@@ -5213,19 +5259,15 @@ function speakQuestion() {
           }
           // Kick any still-missing option fetches before the chain (parallel).
           for (const seg of prepared) {
-            if (seg.kind === 'tts') {
-              void ensureTtsObjectUrl(seg.text, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER).catch(() => {});
-            } else if (seg.kind === 'quran') {
-              void fetchQuranAudioObjectUrl(seg.verseKey).catch(() => {});
-            }
+            if (seg.kind === 'tts') preloadTtsMedia(seg.text, TTS_FISH_SPEED_ANSWER);
+            else if (seg.kind === 'quran') void fetchQuranAudioObjectUrl(seg.verseKey).catch(() => {});
           }
           for (let i = 0; i < prepared.length; i++) {
             if (token !== hybridSpeechToken || state.idx !== askIdx) return;
             const seg = prepared[i];
             const next = prepared[i + 1];
-            if (next?.kind === 'tts') {
-              void ensureTtsObjectUrl(next.text, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER).catch(() => {});
-            } else if (next?.kind === 'quran') {
+            if (next?.kind === 'tts') preloadTtsMedia(next.text, TTS_FISH_SPEED_ANSWER);
+            else if (next?.kind === 'quran') {
               void fetchQuranAudioObjectUrl(next.verseKey).catch(() => {});
             }
             let played = false;
@@ -6616,6 +6658,7 @@ async function loadBookQuestions(book) {
     }
     updateLevelCounts();
     updateLoginQuestionHint();
+    if (booksForState(state.book).includes(book)) warmFirstRoundQuestion();
     return QUESTIONS[book];
   })();
   try {
@@ -6658,6 +6701,7 @@ function seedQuestionsFromBundle() {
     if (seeded) {
       updateLoginQuestionHint();
       updateLevelCounts();
+      warmFirstRoundQuestion();
       return true;
     }
   }
@@ -7017,6 +7061,7 @@ function goHome() {
   updateQuestionRangeUI();
   updateStagePickerUI();
   updateWelcomeStats();
+  warmFirstRoundQuestion();
   if (window.AlhudaPlatform?.onWelcomeHome) AlhudaPlatform.onWelcomeHome();
   show('welcome');
   void syncPendingScores();
@@ -7238,6 +7283,7 @@ function selectLevel(l) {
   updateQuestionRangeUI();
   updateStagePickerUI();
   updateLevelCounts();
+  warmFirstRoundQuestion();
 }
 function updateBookButtons() {
   document.querySelectorAll('.book-btn').forEach(b => b.classList.remove('sel'));

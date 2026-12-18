@@ -228,12 +228,12 @@ app.get('/api/tts-status', (req, res) => {
   });
 });
 
-app.post('/api/tts', async (req, res) => {
+async function handleTts(req, res, textRaw, speedRaw) {
   setCors(res, req);
   if (!rateLimit(req, 'tts', 200, 60000)) return rateLimited(res, req);
 
   const env = envBag();
-  const textRaw = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  textRaw = typeof textRaw === 'string' ? textRaw.trim() : '';
   if (!textRaw) return sendJson(res, 400, { ok: false, error: 'Missing text' });
 
   const text = prepareFishTtsText(textRaw);
@@ -246,7 +246,8 @@ app.post('/api/tts', async (req, res) => {
   if (lemmaClip) {
     res.status(200);
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'private, no-store');
+    // Text is in the URL, so the browser can reuse a preload for the next question.
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
     res.setHeader('X-TTS-Model', 'lemma-clip');
     res.setHeader('X-TTS-Voice', clipHeaderToken(lemmaClip.voiceId, LEMMA_CLIP_VOICE_ID));
@@ -266,7 +267,7 @@ app.post('/api/tts', async (req, res) => {
 
   try {
     const fishVoice = resolveFishVoiceId(null, env);
-    const reqSpeed = Number(req.body?.speed);
+    const reqSpeed = Number(speedRaw);
     const fishOpts =
       Number.isFinite(reqSpeed) && reqSpeed >= 0.5 && reqSpeed <= 2
         ? { speed: reqSpeed }
@@ -274,7 +275,7 @@ app.post('/api/tts', async (req, res) => {
     const stream = await synthesizeFishArabicSpeech(textRaw, fishVoice, env, fishOpts);
     res.status(200);
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-TTS-Provider', 'fish');
     res.setHeader('X-TTS-Model', resolveFishModel(env));
     res.setHeader('X-TTS-Voice', fishVoice);
@@ -297,6 +298,16 @@ app.post('/api/tts', async (req, res) => {
     const msg = String(err?.message || 'TTS failed').slice(0, 200);
     if (!res.headersSent) sendJson(res, 502, { ok: false, error: msg });
   }
+}
+
+app.get('/api/tts', (req, res) => {
+  const text = typeof req.query.text === 'string' ? req.query.text : '';
+  return handleTts(req, res, text, req.query.speed);
+});
+
+app.post('/api/tts', (req, res) => {
+  const text = typeof req.body?.text === 'string' ? req.body.text : '';
+  return handleTts(req, res, text, req.body?.speed);
 });
 
 app.get('/api/quran-audio', async (req, res) => {
