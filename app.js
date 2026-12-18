@@ -4812,7 +4812,20 @@ function updateQuranReciteSlot(q) {
 
 
 
+let ttsPlaybackGen = 0;
+let ttsActiveStallTimer = null;
+
+/** Drop a stall timer so it cannot pause the next clip on this shared element. */
+function invalidateTtsPlaybackWait() {
+  ttsPlaybackGen += 1;
+  if (ttsActiveStallTimer) {
+    clearTimeout(ttsActiveStallTimer);
+    ttsActiveStallTimer = null;
+  }
+}
+
 function clearTtsAudio(btn) {
+  invalidateTtsPlaybackWait();
   if (ttsAbort) {
     ttsAbort.abort();
     ttsAbort = null;
@@ -4858,24 +4871,27 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
   if (btn) btn.classList.add('speaking');
   let playTimer = null;
   let stalled = false;
+  const playGen = ttsPlaybackGen;
   try {
     assertTtsSpeakToken(speakToken);
     const playPromise = el.play().then(() => {
-      if (stalled) {
+      if (stalled && playGen === ttsPlaybackGen) {
         try { el.pause(); } catch { /* ignore */ }
       }
     }).catch((err) => {
-      if (stalled) return;
+      if (stalled || playGen !== ttsPlaybackGen) return;
       throw err;
     });
     await Promise.race([
       playPromise,
       new Promise((_, reject) => {
         playTimer = setTimeout(() => {
+          if (playGen !== ttsPlaybackGen) return;
           stalled = true;
           try { el.pause(); } catch { /* ignore */ }
           reject(new Error('audio stalled'));
         }, 6000);
+        ttsActiveStallTimer = playTimer;
       }),
     ]);
   } catch (first) {
@@ -4893,6 +4909,7 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
     }
   } finally {
     if (playTimer) clearTimeout(playTimer);
+    if (ttsActiveStallTimer === playTimer) ttsActiveStallTimer = null;
   }
   assertTtsSpeakToken(speakToken);
   // Navigation cleared/replaced this element — never continue stale playback.
@@ -4903,15 +4920,18 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
       reject(ttsAbortError());
       return;
     }
+    const waitGen = ttsPlaybackGen;
     const onTime = () => {
       if (el.currentTime > 0.05) clearStall();
     };
     const clearStall = () => {
       if (stallTimer) clearTimeout(stallTimer);
+      if (ttsActiveStallTimer === stallTimer) ttsActiveStallTimer = null;
       stallTimer = null;
       el.removeEventListener('timeupdate', onTime);
     };
     let stallTimer = setTimeout(() => {
+      if (waitGen !== ttsPlaybackGen) return;
       if (el.currentTime > 0.05) {
         clearStall();
         return;
@@ -4920,6 +4940,7 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
       clearStall();
       reject(new Error('audio stalled'));
     }, 6000);
+    ttsActiveStallTimer = stallTimer;
     el.addEventListener('timeupdate', onTime);
     el.onended = () => {
       clearStall();
