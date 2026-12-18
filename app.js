@@ -2042,8 +2042,19 @@ function trimTtsPreloadSlots() {
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
+  const key = ttsTicketCacheKey(clean, fishSpeed);
+  const existing = ttsPreloadSlots.find((slot) => slot.key === key);
+  if (existing) {
+    // The answer chain asks for the same clip again. Refresh it; do not spend another slot.
+    const idx = ttsPreloadSlots.indexOf(existing);
+    if (idx >= 0 && idx !== ttsPreloadSlots.length - 1) {
+      ttsPreloadSlots.splice(idx, 1);
+      ttsPreloadSlots.push(existing);
+    }
+    return;
+  }
   // Request order, not completion order, so a slow older warm cannot evict a newer clip.
-  const slot = { url: '' };
+  const slot = { key, url: '' };
   ttsPreloadSlots.push(slot);
   trimTtsPreloadSlots();
   void (async () => {
@@ -5085,22 +5096,25 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
       if (e?.name === 'AbortError') throw e;
       if (String(e?.message || '').includes('needs tap')) throw e;
       if (ttsAudio && ttsAudio.currentTime > 0.2) throw e;
-      // A restarted server or an expired ticket 404s. Drop it and mint once more.
-      forgetTtsMediaUrl(text, fishSpeed);
-      try {
-        mediaUrl = await ttsMediaUrl(text, fishSpeed);
-        assertLive();
-        if (mediaUrl) {
-          ttsObjectUrl = mediaUrl;
-          ttsAudio = useSharedPlayback(mediaUrl);
-          rememberStreamedTts(key, mediaUrl, ttsAudio);
-          await playTtsElement(btn, playbackRate, onStarted, myToken);
-          return;
+      // A stall already waited six seconds. Skip a second stream and use the blob path.
+      if (String(e?.message || '') !== 'audio stalled') {
+        // A restarted server or an expired ticket 404s. Drop it and mint once more.
+        forgetTtsMediaUrl(text, fishSpeed);
+        try {
+          mediaUrl = await ttsMediaUrl(text, fishSpeed);
+          assertLive();
+          if (mediaUrl) {
+            ttsObjectUrl = mediaUrl;
+            ttsAudio = useSharedPlayback(mediaUrl);
+            rememberStreamedTts(key, mediaUrl, ttsAudio);
+            await playTtsElement(btn, playbackRate, onStarted, myToken);
+            return;
+          }
+        } catch (again) {
+          if (again?.name === 'AbortError') throw again;
+          if (String(again?.message || '').includes('needs tap')) throw again;
+          if (ttsAudio && ttsAudio.currentTime > 0.2) throw again;
         }
-      } catch (again) {
-        if (again?.name === 'AbortError') throw again;
-        if (String(again?.message || '').includes('needs tap')) throw again;
-        if (ttsAudio && ttsAudio.currentTime > 0.2) throw again;
       }
     }
   }
