@@ -113,6 +113,39 @@ test('feedback recites Hudhaify once for the five audit ids', async ({ page }) =
   }
 });
 
+test('wrong-answer ayah does not suppress the mapped citation ayah', async ({ page }) => {
+  await loadApp(page);
+  await page.waitForFunction(() => window.SPEECH_MAPS_FULL && window.AYAH_SNIPPET_MAP && window.QUESTION_VERSE_MAP);
+  const row = await page.evaluate(() => {
+    const raw = window.QUESTIONS_BANK.tawheed.find((r) => r.id === '6dea92e9-ae29-4fda-bbf1-55f3b0f2ac90');
+    const q = {
+      id: raw.id,
+      book: raw.book,
+      type: raw.type,
+      q: raw.question_text,
+      a: raw.options,
+      c: raw.correct_index,
+      tf: raw.is_true,
+      exp: raw.explanation,
+      quote: raw.source_quote,
+    };
+    const wrongAyah = 'فلا تجعلوا لله أندادا وأنتم تعلمون';
+    const plan = buildFeedbackSpeechPlan(q, wrongAyah);
+    const quran = plan.filter((s) => s.type === 'quran').map((s) => s.verseKey);
+    return {
+      n: quran.length,
+      quran,
+      mapped: getPrimaryVerseKeyForQuestion(q),
+      wrongKey: ayahVerseKeyForOption(wrongAyah),
+    };
+  });
+  expect(row.wrongKey).toBeTruthy();
+  expect(row.mapped).toBeTruthy();
+  expect(row.wrongKey).not.toBe(row.mapped);
+  expect(row.n).toBe(1);
+  expect(row.quran[0]).toBe(row.mapped);
+});
+
 test('quran recite button drops playing after ended', async ({ page }) => {
   await loadApp(page);
   const wav = silentWavUrl(0.4);

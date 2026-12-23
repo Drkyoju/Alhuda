@@ -3902,7 +3902,7 @@ function buildFeedbackSpeechPlan(q, wrongText) {
   }
   // Mute book-citation TTS (tawheed / usool / nawawi). Screen HTML unchanged.
   const verseKey = getPrimaryVerseKeyForQuestion(q);
-  if (!verseKey) return plan;
+  if (!verseKey) return keepOneFeedbackQuran(plan);
 
   let citeBody = (typeof getBookQuoteOnly === 'function' ? getBookQuoteOnly(q) : '')
     || (typeof getCitationBodyText === 'function' ? getCitationBodyText(q) : '')
@@ -3915,13 +3915,13 @@ function buildFeedbackSpeechPlan(q, wrongText) {
     : false;
   // Book prose / hadith under الاستشهاد → silent (no Fish TTS).
   if (isHadithPassage(citeBody) || (citeBody && !quoteIsAyah && !fieldHasEmbeddedAyah(citeBody))) {
-    return plan;
+    return keepOneFeedbackQuran(plan);
   }
-  // Quran ayah path only (incl. empty cite + mapped verse, or «قوله» ayah lead-in).
+  // Always enqueue the mapped cite; keepOneFeedbackQuran then keeps a single
+  // recitation, preferring the ayah after «الإجابة الصحيحة» (correct option or cite)
+  // so a wrong-answer ayah cannot suppress the evidence verse.
   if (quoteIsAyah || fieldHasEmbeddedAyah(citeBody) || !citeBody) {
-    if (!plan.some((s) => s.type === 'quran')) {
-      plan.push({ type: 'quran', verseKey });
-    }
+    plan.push({ type: 'quran', verseKey });
   }
   return keepOneFeedbackQuran(plan);
 }
