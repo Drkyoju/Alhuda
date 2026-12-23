@@ -3902,7 +3902,7 @@ function buildFeedbackSpeechPlan(q, wrongText) {
   }
   // Mute book-citation TTS (tawheed / usool / nawawi). Screen HTML unchanged.
   const verseKey = getPrimaryVerseKeyForQuestion(q);
-  if (!verseKey) return plan;
+  if (!verseKey) return keepOneFeedbackQuran(plan);
 
   let citeBody = (typeof getBookQuoteOnly === 'function' ? getBookQuoteOnly(q) : '')
     || (typeof getCitationBodyText === 'function' ? getCitationBodyText(q) : '')
@@ -3915,13 +3915,44 @@ function buildFeedbackSpeechPlan(q, wrongText) {
     : false;
   // Book prose / hadith under الاستشهاد → silent (no Fish TTS).
   if (isHadithPassage(citeBody) || (citeBody && !quoteIsAyah && !fieldHasEmbeddedAyah(citeBody))) {
-    return plan;
+    return keepOneFeedbackQuran(plan);
   }
-  // Quran ayah path only (incl. empty cite + mapped verse, or «قوله» ayah lead-in).
+  // Always enqueue the mapped cite; keepOneFeedbackQuran then keeps a single
+  // recitation, preferring the ayah after «الإجابة الصحيحة» (correct option or cite)
+  // so a wrong-answer ayah cannot suppress the evidence verse.
   if (quoteIsAyah || fieldHasEmbeddedAyah(citeBody) || !citeBody) {
     plan.push({ type: 'quran', verseKey });
   }
-  return plan;
+  return keepOneFeedbackQuran(plan);
+}
+
+/** Feedback recites Hudhaify at most once. Prefer the correct-answer ayah over a mapped cite. */
+function keepOneFeedbackQuran(plan) {
+  const quranAt = [];
+  for (let i = 0; i < plan.length; i++) {
+    if (plan[i].type === 'quran' && plan[i].verseKey) quranAt.push(i);
+  }
+  if (quranAt.length <= 1) return plan;
+  const correctLabel = plan.findIndex((s) => (
+    s.type === 'tts'
+    && /الإجابة الصحيحة/.test(String(s.text || '').replace(/[\u064B-\u065F\u0670]/g, ''))
+  ));
+  let keepIdx = -1;
+  if (correctLabel >= 0) {
+    keepIdx = quranAt.find((i) => i > correctLabel);
+    if (keepIdx == null) keepIdx = -1;
+  }
+  if (keepIdx < 0) keepIdx = quranAt[quranAt.length - 1];
+  let kept = false;
+  return plan.filter((s, i) => {
+    if (s.type !== 'quran') return true;
+    if (kept) return false;
+    if (i === keepIdx) {
+      kept = true;
+      return true;
+    }
+    return false;
+  });
 }
 
 /** After answering: read correct answer; ayah via Hudhaify; never book-citation TTS. */
@@ -4802,6 +4833,8 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     try {
       await tryPlay(url);
       if (playToken !== quranPlayToken) return null;
+      if (btn) btn.classList.remove('playing');
+      document.querySelectorAll('.quran-recite-btn.playing').forEach((b) => b.classList.remove('playing'));
       // Warm cache in background for next time.
       void fetchQuranAudioObjectUrl(verseKey);
       return playToken;
@@ -4991,6 +5024,25 @@ function clearTtsAudio(btn) {
   if (btn) btn.classList.remove('speaking');
 }
 
+function resetVoiceBusyState() {
+  const qBtn = document.getElementById('btn-speak-question');
+  if (qBtn) {
+    qBtn.disabled = false;
+    qBtn.setAttribute('aria-busy', 'false');
+    qBtn.classList.remove('is-loading', 'speaking');
+    qBtn.setAttribute('aria-label', 'إعادة قراءة السؤال');
+    const status = document.getElementById('question-voice-status');
+    if (status) status.textContent = 'إعادة قراءة السؤال';
+  }
+  const oBtn = document.getElementById('btn-speak-options');
+  if (oBtn) {
+    oBtn.classList.remove('speaking');
+    oBtn.setAttribute('aria-busy', 'false');
+  }
+  const fbBtn = document.getElementById('btn-fb-speak');
+  if (fbBtn) fbBtn.classList.remove('speaking');
+}
+
 function stopSpeaking() {
   hybridSpeechToken += 1;
   // Drop kick reuse — next speak/render must start a fresh fetch for the new question.
@@ -5003,6 +5055,7 @@ function stopSpeaking() {
   cancelBackgroundTtsWarms();
   clearTtsAudio();
   stopQuranAudio();
+  resetVoiceBusyState();
   document.querySelectorAll('.voice-btn.speaking').forEach(b => b.classList.remove('speaking'));
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
@@ -5067,38 +5120,55 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
       return;
     }
     const waitGen = ttsPlaybackGen;
+    let settled = false;
     const onTime = () => {
-      if (el.currentTime > 0.05) clearStall();
+      if (el.currentTime > 0.05) clearStallTimerOnly();
     };
-    const clearStall = () => {
+    const clearStallTimerOnly = () => {
       if (stallTimer) clearTimeout(stallTimer);
       if (ttsActiveStallTimer === stallTimer) ttsActiveStallTimer = null;
       stallTimer = null;
       el.removeEventListener('timeupdate', onTime);
     };
+    const clearStall = () => {
+      clearStallTimerOnly();
+      el.removeEventListener('pause', onPause);
+    };
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      clearStall();
+      if (err) reject(err);
+      else resolve();
+    };
+    const onPause = () => {
+      if (el.ended) return;
+      if (ttsAudio !== el || (speakToken != null && speakToken !== hybridSpeechToken)) {
+        finish(ttsAbortError());
+        return;
+      }
+      // External pause() — do not hang until the 6s stall timer.
+      finish();
+    };
     let stallTimer = setTimeout(() => {
       if (waitGen !== ttsPlaybackGen) return;
       if (el.currentTime > 0.05) {
-        clearStall();
+        clearStallTimerOnly();
         return;
       }
+      finish(new Error('audio stalled'));
       try { el.pause(); } catch { /* ignore */ }
-      clearStall();
-      reject(new Error('audio stalled'));
     }, 6000);
     ttsActiveStallTimer = stallTimer;
     el.addEventListener('timeupdate', onTime);
-    el.onended = () => {
-      clearStall();
-      resolve();
-    };
+    el.addEventListener('pause', onPause);
+    el.onended = () => finish();
     el.onerror = () => {
-      clearStall();
       if (ttsAudio !== el || (speakToken != null && speakToken !== hybridSpeechToken)) {
-        reject(ttsAbortError());
+        finish(ttsAbortError());
         return;
       }
-      reject(new Error('audio error'));
+      finish(new Error('audio error'));
     };
   });
 }
