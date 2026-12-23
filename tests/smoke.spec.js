@@ -37,6 +37,17 @@ test('login then play shows question and answers', async ({ page }) => {
   expect((qText || '').length).toBeGreaterThan(5);
 });
 
+test('quiz has exactly two replay microphones', async ({ page }) => {
+  await loginAndStart(page);
+  await expect(page.locator('#btn-speak-question')).toBeVisible();
+  await expect(page.locator('#btn-speak-options')).toBeVisible();
+  await expect(page.locator('#btn-speak-question')).toHaveAttribute('aria-label', 'إعادة قراءة السؤال');
+  await expect(page.locator('#btn-speak-options')).toHaveAttribute('aria-label', 'إعادة قراءة كل الإجابات بالترتيب');
+  await expect(page.locator('#game .voice-btn-mic')).toHaveCount(2);
+  await expect(page.locator('#ans-grid .voice-btn, #ans-grid .voice-btn-mic')).toHaveCount(0);
+  await expect(page.locator('#q-word-mics, #btn-speak-ayah')).toHaveCount(0);
+});
+
 test('login is unlocked — name entry enabled, no demo button', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#app-loading')).toBeHidden({ timeout: 30000 });

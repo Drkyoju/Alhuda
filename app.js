@@ -4733,7 +4733,20 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     quranAudio.preload = 'auto';
     quranAudio.playbackRate = QURAN_PLAYBACK_RATE;
     quranAudio.preservesPitch = true;
-    await quranAudio.play();
+    try {
+      await quranAudio.play();
+    } catch (first) {
+      unlockTtsAudio();
+      try {
+        await quranAudio.play();
+      } catch (second) {
+        const msg = String(second?.name || first?.name || '');
+        if (/NotAllowedError|not allowed|user.*gesture/i.test(msg)) {
+          throw new Error('tts needs tap');
+        }
+        throw second || first;
+      }
+    }
     setQuranReciteStatus(null, 'ready');
     await new Promise((resolve, reject) => {
       quranAudio.onended = resolve;
@@ -5228,8 +5241,8 @@ async function playSpeechForText(text, q, btn, token) {
   return recited;
 }
 
-async function speakHybrid(text, q, btn, { allowAnswers = false } = {}) {
-  const maySpeak = voiceOn || (allowAnswers && voiceReadAnswers);
+async function speakHybrid(text, q, btn, { allowAnswers = false, force = false } = {}) {
+  const maySpeak = force || voiceOn || (allowAnswers && voiceReadAnswers);
   if (!maySpeak || !text) return;
   stopSpeaking();
   const token = hybridSpeechToken;
@@ -5272,11 +5285,11 @@ function toastTtsFail() {
   // Stale element / navigate races — abort guards already stopped playback.
   if (/audio error/i.test(last) && ttsSessionFailCount < 3) return;
   if (last.includes('needs tap')) {
-    if (typeof showToast === 'function') showToast('اضغط/ي 🔊 لتشغيل الصوت', 'ok');
+    if (typeof showToast === 'function') showToast('اضغط/ي 🎤 لإعادة القراءة', 'ok');
     return;
   }
   if (last.includes('tts timeout')) {
-    if (typeof showToast === 'function') showToast('الصوت تأخر — أعد الضغط على 🔊', 'ok');
+    if (typeof showToast === 'function') showToast('الصوت تأخر — أعد الضغط على 🎤', 'ok');
     return;
   }
   if (/tts failed:(403|404|429)/.test(last)) {
@@ -5286,16 +5299,16 @@ function toastTtsFail() {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const msg = ttsSessionFailCount >= 3 || stats.fails >= 5
     ? (offline ? 'تعذّر الصوت عدة مرات — تحقق من الاتصال أو جرّب لاحقاً' : 'تعذّر الصوت عدة مرات — أعد المحاولة لاحقاً')
-    : (offline ? 'تعذّر تشغيل الصوت — تحقق من الاتصال' : 'تعذّر تشغيل الصوت — أعد الضغط على 🔊');
+    : (offline ? 'تعذّر تشغيل الصوت — تحقق من الاتصال' : 'تعذّر تشغيل الصوت — أعد الضغط على 🎤');
   if (typeof showToast === 'function') showToast(msg, 'err');
 }
 
-async function speakText(text, btn, { allowAnswers = false, question = null } = {}) {
-  const maySpeak = voiceOn || (allowAnswers && voiceReadAnswers);
+async function speakText(text, btn, { allowAnswers = false, question = null, force = false } = {}) {
+  const maySpeak = force || voiceOn || (allowAnswers && voiceReadAnswers);
   if (!maySpeak || !text) return;
   const q = question ?? state.questions?.[state.idx] ?? null;
   if (textMayHaveQuranAyah(text, q)) {
-    await speakHybrid(text, q, btn, { allowAnswers });
+    await speakHybrid(text, q, btn, { allowAnswers, force });
     return;
   }
   const clean = stripForSpeech(text);
@@ -5363,18 +5376,20 @@ function unlockTtsAudio() {
   } catch { /* ignore */ }
 }
 
-function speakQuestion() {
+function speakQuestion({ fromTap = false } = {}) {
   const q = state.questions[state.idx];
-  if (!q?.q || !voiceOn) return;
+  // Auto-read follows the voice setting. A microphone tap replays even if auto-read is off.
+  if (!q?.q || (!voiceOn && !fromTap)) return;
   if (navigator.onLine === false) {
     applyOfflineVoicePolicy();
   }
   const btn = document.getElementById('btn-speak-question');
   const setVoiceState = (busy, label) => {
     if (!btn) return;
-    btn.disabled = !!busy;
+    // Keep the microphone tappable while audio is loading or playing, so a tap can recover.
+    btn.disabled = false;
     btn.setAttribute('aria-busy', busy ? 'true' : 'false');
-    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-label', busy ? label : 'إعادة قراءة السؤال');
     const status = document.getElementById('question-voice-status');
     if (status) status.textContent = label;
     btn.classList.toggle('is-loading', !!busy);
@@ -5397,7 +5412,8 @@ function speakQuestion() {
           new Promise((r) => setTimeout(r, 40)),
         ]);
       }
-      if (token !== hybridSpeechToken || !voiceOn || state.idx !== askIdx) return;
+      if (token !== hybridSpeechToken || state.idx !== askIdx) return;
+      if (!voiceOn && !fromTap) return;
       if (state.questions[state.idx]?.id !== askId) return;
 
       const { questionText, optionList } = buildQuestionSpeechParts(q);
@@ -5498,7 +5514,8 @@ function speakQuestion() {
         // Citations belong in the feedback panel only (spoken≡displayed).
 
         // Answers — every visible option, Fish-faster, back-to-back (tiny gap only).
-        if (opts.length) {
+        // A question-mic tap reads the question only. Options have their own microphone.
+        if (opts.length && voiceReadAnswers && !fromTap) {
           const prepared = [];
           for (const opt of opts) {
             const ayahKey = ayahVerseKeyForOption(opt);
@@ -5555,7 +5572,7 @@ function speakQuestion() {
       } finally {
         if (token === hybridSpeechToken && btn) btn.classList.remove('speaking');
         if (token === hybridSpeechToken) clearTtsAudio();
-      if (token === hybridSpeechToken) setVoiceState(false, 'إيقاف الصوت');
+      if (token === hybridSpeechToken) setVoiceState(false, 'إعادة قراءة السؤال');
       }
     } catch (e) {
       if (e?.name !== 'AbortError') {
@@ -5563,7 +5580,7 @@ function speakQuestion() {
         console.warn('speakQuestion:', e);
         if (!String(e?.message || '').includes('baked miss')) toastTtsFail();
       }
-      if (token === hybridSpeechToken) setVoiceState(false, 'إعادة تشغيل الصوت');
+      if (token === hybridSpeechToken) setVoiceState(false, 'إعادة قراءة السؤال');
     }
   })();
 }
@@ -5579,23 +5596,16 @@ function applyOfflineVoicePolicy() {
 }
 
 function onQuestionSpeakerClick() {
-  const currentBtn = document.getElementById('btn-speak-question');
-  if (currentBtn?.getAttribute('aria-busy') === 'true') return;
   // MUST run unlock synchronously in the tap handler (iOS kills async play otherwise).
   unlockTtsAudio();
-  if (voiceOn && isTtsSpeaking()) {
-    voiceOn = false;
-    localStorage.setItem('voiceOn', 'false');
-    stopSpeaking();
-    updateVoiceUI();
-    return;
-  }
-  if (!voiceOn) {
-    voiceOn = true;
-    localStorage.setItem('voiceOn', 'true');
-    updateVoiceUI();
-  }
-  speakQuestion();
+  // Question microphone reads the question only. A verse on the card stays Hudhaify.
+  // A second tap recovers a blocked or interrupted clip instead of muting the quiz.
+  speakQuestion({ fromTap: true });
+}
+
+function onOptionsSpeakerClick() {
+  unlockTtsAudio();
+  void speakOptionsInOrder({ fromTap: true });
 }
 
 function updateVoiceUI() {
@@ -5611,10 +5621,11 @@ function updateVoiceUI() {
     answersBtn.classList.toggle('btn-green', voiceReadAnswers);
   }
   if (qSpeak) {
-    qSpeak.textContent = voiceOn ? '🔊' : '🔇';
+    const icon = qSpeak.querySelector('.voice-mic-icon');
+    if (icon) icon.textContent = '🎤';
     qSpeak.classList.toggle('voice-on', voiceOn);
     qSpeak.classList.toggle('voice-off', !voiceOn);
-    qSpeak.setAttribute('aria-label', voiceOn ? 'إيقاف الصوت' : 'تشغيل الصوت');
+    qSpeak.setAttribute('aria-label', 'إعادة قراءة السؤال');
     qSpeak.setAttribute('aria-pressed', voiceOn ? 'true' : 'false');
   }
 }
@@ -5635,6 +5646,67 @@ function toggleVoiceAnswers() {
   if (document.getElementById('game')?.classList.contains('active') && state.questions.length) renderQ();
 }
 
+/** Replay every visible option in display order. A verse option stays on Hudhaify. */
+async function speakOptionsInOrder({ fromTap = false } = {}) {
+  const q = state.questions?.[state.idx];
+  if (!q) return;
+  if (!fromTap && !voiceReadAnswers) return;
+  const btn = document.getElementById('btn-speak-options');
+  const { optionList } = buildQuestionSpeechParts(q);
+  const opts = optionList || [];
+  if (!opts.length) return;
+  stopSpeaking();
+  const token = hybridSpeechToken;
+  const askIdx = state.idx;
+  const askId = q.id;
+  if (btn) {
+    btn.classList.add('speaking');
+    btn.setAttribute('aria-busy', 'true');
+  }
+  try {
+    for (const opt of opts) {
+      const ayahKey = ayahVerseKeyForOption(opt);
+      if (ayahKey) void fetchQuranAudioObjectUrl(ayahKey).catch(() => {});
+      else prefetchTtsText(opt, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER);
+    }
+    for (let i = 0; i < opts.length; i++) {
+      if (token !== hybridSpeechToken || state.idx !== askIdx) return;
+      if (state.questions?.[state.idx]?.id !== askId) return;
+      const opt = opts[i];
+      const ayahKey = ayahVerseKeyForOption(opt);
+      if (ayahKey) {
+        await awaitHudhaifyThenContinue(ayahKey, btn, { interruptAll: false });
+      } else {
+        const clean = prepareTtsPayload(opt) || stripForSpeech(String(opt || '').trim());
+        if (!clean) continue;
+        await speakTtsSegment(clean, btn, {
+          clearAfter: false,
+          alreadyPrepared: true,
+          playbackRate: TTS_ANSWER_PLAYBACK_RATE,
+          fishSpeed: TTS_FISH_SPEED_ANSWER,
+          speakToken: token,
+          expectQuestionId: askId,
+        });
+      }
+      if (i < opts.length - 1 && TTS_ANSWER_GAP_MS > 0) {
+        await new Promise((r) => setTimeout(r, TTS_ANSWER_GAP_MS));
+      }
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError') {
+      recordTtsError(e, 'speakOptions');
+      console.warn('option replay:', e);
+      toastTtsFail();
+    }
+  } finally {
+    if (token === hybridSpeechToken && btn) {
+      btn.classList.remove('speaking');
+      btn.setAttribute('aria-busy', 'false');
+    }
+    if (token === hybridSpeechToken) clearTtsAudio();
+  }
+}
+
 function appendAnswerOption(grid, text, isOk, colorIdx, q, speechField = null) {
   const wrap = document.createElement('div');
   wrap.className = 'ans-row ans-row-single';
@@ -5650,31 +5722,6 @@ function appendAnswerOption(grid, text, isOk, colorIdx, q, speechField = null) {
   btn.dataset.correct = isOk ? '1' : '0';
   btn.setAttribute('aria-pressed', 'false');
   btn.onclick = () => pick(btn, isOk);
-  if (voiceReadAnswers) {
-    wrap.className = 'ans-row';
-    const sp = document.createElement('button');
-    sp.type = 'button';
-    sp.className = 'voice-btn voice-btn-sm';
-    sp.setAttribute('aria-label', 'اقرأ الإجابة');
-    sp.textContent = '🔊';
-    const rawSpeak = raw.replace(/[✓✗]/g, '').trim();
-    let toSpeak;
-    // TF buttons: exact «صح» / «خطأ» → lemma clips sah.mp3 / khata.mp3 (no صحيحن/خطأن).
-    if (speechField === 'tf0') toSpeak = 'صَحْ';
-    else if (speechField === 'tf1') toSpeak = 'خَطَأْ';
-    else if (speechField) toSpeak = speechPart(q, speechField, rawSpeak);
-    else toSpeak = prepareArabicForSpeech(applyManualSpeechDiacritics(rawSpeak));
-    prefetchTtsText(toSpeak);
-    sp.onclick = (e) => {
-      e.stopPropagation();
-      // Do not pass question — avoids injecting mapped Quran into option TTS.
-      speakText(toSpeak, sp, { allowAnswers: true, question: null });
-    };
-    wrap.appendChild(btn);
-    wrap.appendChild(sp);
-    grid.appendChild(wrap);
-    return;
-  }
   wrap.appendChild(btn);
   grid.appendChild(wrap);
 }
@@ -8678,6 +8725,14 @@ async function restoreSession() {
     voiceOn = true;
     localStorage.setItem('voiceOn', 'true');
     localStorage.setItem('voiceForceOnV241', '1');
+  }
+  // Automatic reading stays the default. The microphone is replay, not a mute switch.
+  if (localStorage.getItem('voiceForceOnV380') !== '1') {
+    voiceOn = true;
+    voiceReadAnswers = true;
+    localStorage.setItem('voiceOn', 'true');
+    localStorage.setItem('voiceReadAnswers', 'true');
+    localStorage.setItem('voiceForceOnV380', '1');
   }
   // V246: always read every answer aloud after question/ayah.
   if (localStorage.getItem('voiceReadAnswersMigratedV246') !== '1') {
