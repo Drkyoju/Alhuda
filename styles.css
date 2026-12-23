@@ -2351,6 +2351,20 @@
       animation: voicePulse 1s ease-in-out infinite;
     }
     .book-cite-box .quran-recite-btn { margin-top: 0; }
+    .ans-group {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .ans-group .ans-grid { flex: 1; min-width: 0; }
+    .ans-group #btn-speak-options {
+      margin-top: 2px;
+      align-self: flex-start;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+    }
     .ans-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 500px) { .ans-grid { grid-template-columns: 1fr; } }
     .ans-btn {
@@ -5357,6 +5371,10 @@
     @media (min-width: 768px) and (max-width: 1180px) {
       .login-hero { max-width: 560px; }
       #game .q-box { max-width: 720px; margin-inline: auto; font-size: 1.12em; }
+      #game .ans-group {
+        max-width: 772px;
+        margin-inline: auto;
+      }
       #game .ans-grid {
         max-width: 720px;
         margin-inline: auto;
@@ -5548,6 +5566,7 @@
 @media (max-width: 480px) {
   #game .q-box-row .voice-btn,
   #game #btn-speak-question,
+  #game #btn-speak-options,
   #game .q-controls-cluster .voice-btn,
   #game .q-controls-cluster #btn-speak-question {
     width: 44px !important;
