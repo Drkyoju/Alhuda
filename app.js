@@ -4736,7 +4736,17 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     try {
       await quranAudio.play();
     } catch (first) {
+      if (playToken !== quranPlayToken) return;
       unlockTtsAudio();
+      if (playToken !== quranPlayToken) return;
+      // Unlock may swap the shared element to the silent WAV. Put this ayah back
+      // before the retry, and do not play if a newer recitation already started.
+      if (!quranAudio || !sameMediaSrc(quranAudio.src, src)) {
+        quranAudio = useSharedPlayback(src);
+        quranAudio.preload = 'auto';
+        quranAudio.playbackRate = QURAN_PLAYBACK_RATE;
+        quranAudio.preservesPitch = true;
+      }
       try {
         await quranAudio.play();
       } catch (second) {
@@ -4747,10 +4757,32 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
         throw second || first;
       }
     }
+    if (playToken !== quranPlayToken) return;
     setQuranReciteStatus(null, 'ready');
     await new Promise((resolve, reject) => {
-      quranAudio.onended = resolve;
-      quranAudio.onerror = () => reject(new Error('quran audio error'));
+      const el = quranAudio;
+      let settled = false;
+      let watch = 0;
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(watch);
+        if (el) {
+          el.onended = null;
+          el.onerror = null;
+        }
+        if (err) reject(err);
+        else resolve();
+      };
+      watch = setInterval(() => {
+        if (playToken !== quranPlayToken) finish();
+      }, 120);
+      if (!el) {
+        finish();
+        return;
+      }
+      el.onended = () => finish();
+      el.onerror = () => finish(new Error('quran audio error'));
     });
   };
 
