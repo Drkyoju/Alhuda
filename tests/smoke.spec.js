@@ -37,6 +37,74 @@ test('login then play shows question and answers', async ({ page }) => {
   expect((qText || '').length).toBeGreaterThan(5);
 });
 
+function silentWavUrl(seconds = 4) {
+  const sampleRate = 8000;
+  const samples = sampleRate * seconds;
+  const bytes = Buffer.alloc(44 + samples * 2);
+  bytes.write('RIFF', 0);
+  bytes.writeUInt32LE(36 + samples * 2, 4);
+  bytes.write('WAVE', 8);
+  bytes.write('fmt ', 12);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(sampleRate, 24);
+  bytes.writeUInt32LE(sampleRate * 2, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36);
+  bytes.writeUInt32LE(samples * 2, 40);
+  return `data:audio/wav;base64,${bytes.toString('base64')}`;
+}
+
+test('interrupted Hudhaify wait leaves the next clip handlers and playback alone', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#app-loading')).toBeHidden({ timeout: 30000 });
+  const wav = silentWavUrl();
+  const result = await page.evaluate(async (src) => {
+    getQuranRecitationUrls = () => [src];
+    const first = awaitHudhaifyThenContinue('1:1', null, { interruptAll: true });
+    const started = Date.now();
+    while (Date.now() - started < 3000) {
+      if (quranAudio && quranAudio.onended) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    if (!quranAudio || !quranAudio.onended) return { error: 'first recitation never started' };
+
+    const second = playQuranRecitation('1:2', null, { interruptAll: true });
+    const secondStarted = Date.now();
+    while (Date.now() - secondStarted < 3000) {
+      if (quranAudio && quranAudio.onended) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const el = quranAudio;
+    const tokenAfterSecond = quranPlayToken;
+    const secondHandler = el && el.onended;
+    if (!el || typeof secondHandler !== 'function') {
+      return { error: 'second recitation never installed handlers' };
+    }
+
+    // Keep the newer clip looking buffered-but-not-ready so a stale idle waiter
+    // would stop it after 1.5s if it attached to the wrong recitation.
+    Object.defineProperty(el, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(el, 'ended', { configurable: true, get: () => false });
+    Object.defineProperty(el, 'readyState', { configurable: true, get: () => 1 });
+    Object.defineProperty(el, 'currentTime', { configurable: true, get: () => 0, set() {} });
+
+    await first;
+    await new Promise((r) => setTimeout(r, 1800));
+    const handlersKept = el.onended === secondHandler;
+    const stillOwned = quranPlayToken === tokenAfterSecond && quranAudio === el;
+    try { secondHandler(); } catch { /* ignore */ }
+    await Promise.race([second, new Promise((r) => setTimeout(r, 500))]);
+    return { handlersKept, stillOwned, tokenAfterSecond, tokenNow: quranPlayToken };
+  }, wav);
+
+  expect(result.error).toBeUndefined();
+  expect(result.handlersKept).toBe(true);
+  expect(result.stillOwned).toBe(true);
+});
+
 test('quiz has exactly two replay microphones', async ({ page }) => {
   await loginAndStart(page);
   await expect(page.locator('#btn-speak-question')).toBeVisible();

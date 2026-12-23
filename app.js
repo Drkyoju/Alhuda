@@ -4710,7 +4710,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
   const urls = getQuranRecitationUrls(verseKey);
   if (!urls.length) {
     if (typeof showToast === 'function') showToast('تعذّر تحديد الآية', 'err');
-    return;
+    return null;
   }
   if (interruptAll) {
     clearTtsAudio();
@@ -4725,7 +4725,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
   const objectUrl = quranAudioBlobCache.get(quranBlobCacheKey(verseKey)) || null;
   if (objectUrl) setQuranReciteStatus(null, 'ready');
   else setQuranReciteStatus(null, 'loading');
-  if (playToken !== quranPlayToken) return;
+  if (playToken !== quranPlayToken) return null;
 
   const tryPlay = async (src) => {
     if (playToken !== quranPlayToken) return;
@@ -4763,13 +4763,21 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       const el = quranAudio;
       let settled = false;
       let watch = 0;
+      const onEnded = () => finish();
+      const onError = () => finish(new Error('quran audio error'));
       const finish = (err) => {
         if (settled) return;
         settled = true;
         clearInterval(watch);
-        if (el) {
-          el.onended = null;
-          el.onerror = null;
+        // Shared element: a newer clip may already own these handlers.
+        // Only clear the ones this recitation installed.
+        if (el && playToken === quranPlayToken && quranAudio === el) {
+          if (el.onended === onEnded) el.onended = null;
+          if (el.onerror === onError) el.onerror = null;
+        }
+        if (playToken !== quranPlayToken) {
+          resolve();
+          return;
         }
         if (err) reject(err);
         else resolve();
@@ -4781,8 +4789,8 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
         finish();
         return;
       }
-      el.onended = () => finish();
-      el.onerror = () => finish(new Error('quran audio error'));
+      el.onended = onEnded;
+      el.onerror = onError;
     });
   };
 
@@ -4790,13 +4798,15 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
   const ordered = objectUrl ? [objectUrl, ...urls] : [apiUrl, ...urls.filter((u) => u !== apiUrl)];
   let lastErr = null;
   for (const url of ordered) {
-    if (playToken !== quranPlayToken) return;
+    if (playToken !== quranPlayToken) return null;
     try {
       await tryPlay(url);
+      if (playToken !== quranPlayToken) return null;
       // Warm cache in background for next time.
       void fetchQuranAudioObjectUrl(verseKey);
-      return;
+      return playToken;
     } catch (e) {
+      if (playToken !== quranPlayToken) return null;
       lastErr = e;
       console.warn('quran play:', url, e);
       if (quranAudio) {
@@ -4806,11 +4816,12 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       }
     }
   }
-  if (playToken !== quranPlayToken) return;
+  if (playToken !== quranPlayToken) return null;
   setQuranReciteStatus(null, '');
   if (typeof showToast === 'function') showToast('تعذّر تشغيل التلاوة — تحقق من الاتصال', 'err');
   console.warn('quran play failed:', lastErr);
   if (btn) btn.classList.remove('playing');
+  return null;
 }
 
 async function playQuranForQuestion(q, btn) {
@@ -4847,17 +4858,21 @@ async function awaitHudhaifyThenContinue(verseKey, btn, { interruptAll = false }
   // Free the audio element from the previous Fish clip so iOS/Safari can start Hudhaify.
   // Do NOT bump hybridSpeechToken (that would abort the rest of speakQuestion).
   clearTtsAudio();
+  let owned = null;
   try {
-    await playQuranRecitation(verseKey, btn, { interruptAll });
+    owned = await playQuranRecitation(verseKey, btn, { interruptAll });
   } catch (e) {
-    stopQuranAudio();
     console.warn('quran skip:', e?.message || e);
+    if (owned != null && owned === quranPlayToken) stopQuranAudio();
   }
+  // A cancelled wait must not attach to the next recitation.
+  if (owned == null || owned !== quranPlayToken) return;
   // Safety: if anything left audio playing, wait it out before answers.
-  await waitForQuranIdle();
+  await waitForQuranIdle(owned);
 }
 
-function waitForQuranIdle() {
+function waitForQuranIdle(token = quranPlayToken) {
+  if (token !== quranPlayToken) return Promise.resolve();
   const a = quranAudio;
   if (!a || a.paused || a.ended) return Promise.resolve();
   return new Promise((resolve) => {
@@ -4873,14 +4888,14 @@ function waitForQuranIdle() {
     // If stalled (playing flag but no progress), don't block TTS forever.
     const start = a.currentTime;
     const stall = setInterval(() => {
-      if (!quranAudio || quranAudio !== a || a.paused || a.ended) {
+      if (token !== quranPlayToken || !quranAudio || quranAudio !== a || a.paused || a.ended) {
         clearInterval(stall);
         done();
         return;
       }
       if (a.currentTime === start && a.readyState < 3) {
         clearInterval(stall);
-        stopQuranAudio();
+        if (token === quranPlayToken && quranAudio === a) stopQuranAudio();
         done();
       }
     }, 1500);
