@@ -2986,8 +2986,8 @@ function scrubSpeechDiacriticsNoise(text) {
   s = s.replace(/^الزَّمَان[َُِ]?$/u, 'الزَّمَانْ');
   s = s.replace(/قَرَّبَ\s+ذُبَابًا\s+لِصَنَمٍ/g, 'قَرَّبَ  ذُبَابًا  لِصَنَمٍ');
   s = s.replace(/قَرَّبَ\s+ذُبَابًا\s+لِصَنَمٍ/g, 'قَرَّبَ  ذُبَابًا  لِصَنَمٍ');
-  s = s.replace(/الشِّرْكِ\s+الْأَصْغَر[َُِ]?/g, "الشِّرْكِ  الْأَصْغَرْ");
-  s = s.replace(/الشِّرْكِ\s+الْأَصْغَر[َُِ]?/g, "الشِّرْكِ  الْأَصْغَرْ");
+  s = s.replace(/الشِّرْكِ\s+الْأَصْغَر[َُِْ]?/g, "الشِّرْكِ  الْأَصْغَرْ");
+  s = s.replace(/الشِّرْكِ\s+الْأَصْغَر[َُِْ]?/g, "الشِّرْكِ  الْأَصْغَرْ");
   s = s.replace(/إِنَّ\s+الرُّقَى\s+وَالتَّمَائِمَ\s+وَالتِّوَلَةَ\s+شِرْك[ٌْ]?/g, "إِنَّ الرُّقَى  وَالتَّمَائِمَ  وَالتِّوَلَةَ  شِرْكْ");
   s = s.replace(/إِنَّ\s+الرُّقَى\s+وَالتَّمَائِمَ\s+وَالتِّوَلَةَ\s+شِرْك[ٌْ]?/g, "إِنَّ الرُّقَى  وَالتَّمَائِمَ  وَالتِّوَلَةَ  شِرْكْ");
   s = s.replace(/أَهْل[َِ]?\s+الْيَمَن[َُِْ]?/g, 'أَهْلَ  الْيَمَنِ');
@@ -3174,7 +3174,7 @@ function scrubSpeechDiacriticsNoise(text) {
  *  Keep case-aware اللَّهُ/ِ/َ — collapsing to bare الله broke baked Yousef keys and fell
  *  through to browser SpeechSynthesis (wrong voice, «اللاه»). */
 function sanitizeTtsText(text) {
-  return scrubFakeAllahSpellings(
+  return verifiedSpeechPayload(scrubFakeAllahSpellings(
     scrubSpeechDiacriticsNoise(
       (text || '')
         .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u26FF\u2700-\u27BF]/gu, ' ')
@@ -3193,7 +3193,7 @@ function sanitizeTtsText(text) {
         .replace(/\s+/g, ' ')
         .trim()
     )
-  );
+  ));
 }
 
 /**
@@ -3508,7 +3508,52 @@ function speechMatchesDisplay(spoken, displayed) {
   return norm(spoken) === norm(displayed);
 }
 
+// Reviewed pronunciation-only fields: preserve consonants and wording; do not
+// infer unrelated grammar. Exact phrase guard also protects startup before maps load.
+const VERIFIED_LESSON_PRONUNCIATION = {
+  "cdcf1909-c177-465a-8192-c6ba6fd2bdd7": {
+    "q": "مَا هُوَ الشِّرْكُ الْأَصْغَرُ الَّذِي خَشِيَهُ النَّبِيُّ عَلَى أُمَّتِهِ أَكْثَرَ مِنَ الْمَسِيحِ الدَّجَّالِ؟"
+  },
+  "ab907a81-fd29-4415-f55b-c9feb0449f8e": {
+    "q": "مَا الْمُرَادُ بِالْعَمَلِ الصَّالِحِ؟",
+    "a2": "الْعَمَلُ الْمُوَافِقُ لِسُنَّةِ رَسُولِ اللَّهِ"
+  },
+  "d8425a0c-a97f-41a0-a601-876587f77f94": {
+    "q": "فِي الْحَدِيثِ الْقُدْسِيِّ: «وَأَنَا أَغْفِرُ الذُّنُوبَ جَمِيعًا فَاسْتَغْفِرُونِي أَغْفِرْ لَكُمْ».",
+    "quote": "وَأَنَا أَغْفِرُ الذُّنُوبَ جَمِيعًا فَاسْتَغْفِرُونِي أَغْفِرْ لَكُمْ",
+    "exp": "حَدِيثٌ «يَا عِبَادِي»: وَأَنَا أَغْفِرُ الذُّنُوبَ جَمِيعًا فَاسْتَغْفِرُونِي أَغْفِرْ لَكُمْ."
+  },
+  "4e0c618e-520b-4511-9a67-5b9f328aa7c3": {
+    "a0": "سَهَّلَ اللَّهُ لَهُ طَرِيقًا إِلَى الْجَنَّةِ",
+    "exp": "سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ.",
+    "quote": "سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ."
+  },
+  "13d43d42-9990-4713-b002-fb1a5a675b9c": {
+    "a0": "شِرْكٌ أَكْبَرُ إِنِ اعْتَقَدَ أَنَّ النَّوْءَ يُنْشِئُ الْمَطَرَ اسْتِقْلَالًا، وَشِرْكٌ أَصْغَرُ إِنْ نَسَبَهُ لِلنَّجْمِ مَعَ اعْتِقَادِ أَنَّ اللَّهَ الْخَالِقُ"
+  },
+  "a45c0c04-0e89-42f3-a392-f2606b766bf4": {
+    "q": "فِي الْحَدِيثِ التَّاسِعِ وَالْعِشْرِينَ حَذَّرَ النَّبِيُّ ﷺ مِنْ حَصَائِدِ الْأَلْسُنِ وَأَنَّهَا سَبَبٌ لِدُخُولِ النَّارِ."
+  }
+};
+function verifiedLessonPronunciation(q, field, raw) {
+  const text = VERIFIED_LESSON_PRONUNCIATION[q?.id]?.[field];
+  return text && speechMatchesDisplay(text, raw) ? text : '';
+}
+function verifiedSpeechPayload(text) {
+  for (const fields of Object.values(VERIFIED_LESSON_PRONUNCIATION)) {
+    for (const corrected of Object.values(fields)) {
+      if (speechMatchesDisplay(corrected, text)) return corrected
+        .replace(/ﷺ/g, ' صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ ')
+        .replace(/[«»﴿﴾؟?!.,،:؛]/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+    }
+  }
+  return text;
+}
+
 function speechTextFor(q, field, raw) {
+  const exact = verifiedLessonPronunciation(q, field, raw);
+  if (exact) return exact;
   const byId = (typeof window !== 'undefined' && window.SPEECH_BY_QUESTION_ID) || {};
   const hit = q?.id && byId[q.id]?.[field];
   const original = String(raw || '').trim();
@@ -3864,6 +3909,8 @@ function diacritizeFieldText(q, rawText) {
   const raw = String(rawText || '').replace(/^«|»$/g, '').trim();
   if (!raw) return '';
   const fields = (typeof window !== 'undefined' && window.SPEECH_BY_QUESTION_ID?.[q?.id]) || {};
+  const verified = VERIFIED_LESSON_PRONUNCIATION[q?.id] || {};
+  for (const text of Object.values(verified)) if (speechMatchesDisplay(text, raw)) return text;
   const target = normalizeArabicForMatch(raw);
   for (const v of Object.values(fields)) {
     if (v && normalizeArabicForMatch(v) === target) {
