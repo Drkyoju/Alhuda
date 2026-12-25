@@ -23,6 +23,11 @@
     .screen{display:none}.screen.active{display:block}
     #login-screen .login-hero{text-align:center;padding:8px 16px 20px}
     .login-brand-hero .logo-img{width:min(148px,38vw);height:auto;max-height:124px}
+  
+    .wording-review-flag { display:inline-flex; align-items:center; gap:.3em; margin-inline-end:.45em; margin-block:.2em; font-size:.78rem; font-weight:700; line-height:1.5; color:#9f1239; background:#fff1f2; border:1px solid #fda4af; border-radius:.45em; padding:.13em .4em; vertical-align:middle; }
+    .wording-review-flag[hidden] { display:none !important; }
+    .wording-review-flag [aria-hidden="true"] { color:#b91c1c; font-size:1.05em; }
+
   </style>
   <link rel="stylesheet" href="fonts.css?v=1">
   <link rel="stylesheet" href="enhancements.css?v=11">
@@ -365,7 +370,7 @@
         <div class="q-main">
           <div class="q-box-row">
             <div class="q-text-flow" id="q-text-flow">
-              <span class="q-box" id="q-text">...</span><span class="q-ayah-inline q-ayah-text" id="q-ayah-inline" data-ayah-text hidden></span>
+              <span class="wording-review-flag" id="q-wording-review" hidden><span aria-hidden="true">★</span><span>تحتاج مراجعة الصياغة</span></span><span class="q-box" id="q-text">...</span><span class="q-ayah-inline q-ayah-text" id="q-ayah-inline" data-ayah-text hidden></span>
             </div>
             <div class="q-controls-cluster" id="q-controls-cluster">
               <div id="quran-recite-slot" class="quran-recite-slot" style="display:none;"></div>
@@ -470,7 +475,7 @@
         <p id="review-progress">خطأ ١ من ١</p>
       </div>
       <div class="card">
-      <div class="q-box" id="review-q" style="margin-bottom:12px;"></div>
+      <span class="wording-review-flag" id="review-wording-review" hidden><span aria-hidden="true">★</span><span>تحتاج مراجعة الصياغة</span></span><div class="q-box" id="review-q" style="margin-bottom:12px;"></div>
       <div class="self-correct-box" id="review-answer"></div>
       <div class="review-voice-actions" id="review-voice-actions"></div>
       <div class="review-exp" id="review-exp"></div>
@@ -581,11 +586,11 @@
   <script src="speech-pronunciation-lexicon.js?v=25"></script>
   <script src="allah-irab.browser.js?v=364"></script>
   <script src="baked-tts.browser.js?v=2"></script>
-  <script src="speech-diacritics-core.js?v=385"></script>
+  <script src="speech-diacritics-core.js?v=387"></script>
   <script src="questions-bank-v311.js?v=385"></script>
-  <script src="alhuda-assets.js?v=385"></script>
+  <script src="alhuda-assets.js?v=387"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="app.js?v=343" defer></script>
+  <script src="app.js?v=345" defer></script>
 <script src="auth.js?v=16" defer></script>
 <script src="enhancements.js?v=18" defer></script>
 <script src="platform.js?v=25" defer></script>
