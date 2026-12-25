@@ -3908,6 +3908,12 @@ function buildFeedbackSpeechPlan(q, wrongText) {
   }
   // Mute book-citation TTS (tawheed / usool / nawawi). Screen HTML unchanged.
   const verseKey = getPrimaryVerseKeyForQuestion(q);
+  const span = getVerifiedQuranSpan(q);
+  if (span) {
+    // All these verified questions have ordinary options; replace any accidental Quran
+    // matches with the single evidence sequence after the correct answer.
+    return [...plan.filter(s => s.type !== 'quran'), ...span.keys.map(key => ({type:'quran', verseKey:key}))];
+  }
   if (!verseKey) return keepOneFeedbackQuran(plan);
 
   let citeBody = (typeof getBookQuoteOnly === 'function' ? getBookQuoteOnly(q) : '')
@@ -4017,6 +4023,12 @@ async function speakFeedbackOnce(q, wrongText, btn) {
       if (token !== hybridSpeechToken) break;
       try {
         if (seg.type === 'quran' && seg.verseKey) {
+          const span = getVerifiedQuranSpan(q);
+          if (span) {
+            const completed = await playQuranSequence(span.keys, btn, { speakToken: token });
+            if (!completed && token === hybridSpeechToken) anyFail = true;
+            break; // span is the terminal evidence sequence; don't play remaining segments twice.
+          }
           await playQuranRecitation(seg.verseKey, btn, { interruptAll: false });
         } else if (seg.type === 'tts' && seg.text?.trim()) {
           const clean = prepareTtsPayload(seg.text) || stripForSpeech(seg.text);
@@ -4179,7 +4191,7 @@ function getQuestionVerseKey(questionId) {
 /** Prefer mapped verse, else first sync key found in question content. */
 function getPrimaryVerseKeyForQuestion(q) {
   if (!q || q.id === 'f6687348-8da8-4773-bc22-ca1b1bfecd9d') return null;
-  return getQuestionVerseKey(q.id) || findVerseKeysSync(getQuestionContentBlob(q))[0] || null;
+  return getVerifiedQuranSpan(q)?.keys[0] || getQuestionVerseKey(q.id) || findVerseKeysSync(getQuestionContentBlob(q))[0] || null;
 }
 
 const ayahTextCache = new Map();
@@ -4187,6 +4199,8 @@ const ayahTextCache = new Map();
 /** Longest local snippet known for a verse key (offline fallback). */
 function getLocalAyahSnippet(verseKey) {
   if (!verseKey) return '';
+  const knownSpan = VERIFIED_QURAN_SPANS.find(span => span.keys.includes(verseKey));
+  if (knownSpan) return knownSpan.text.split(' ۝ ')[knownSpan.keys.indexOf(verseKey)];
   const map = (typeof window !== 'undefined' && window.AYAH_SNIPPET_MAP) || {};
   let best = '';
   for (const [snippet, key] of Object.entries(map)) {
@@ -4387,14 +4401,14 @@ function prefetchQuranForQuestion(q) {
         setQuranReciteStatus(q, '');
         return;
       }
-      const cacheKey = quranBlobCacheKey(verseKey);
-      if (quranAudioBlobCache.has(cacheKey)) {
+      const keys = getQuestionQuranKeys(q, verseKey);
+      if (keys.every(key => quranAudioBlobCache.has(quranBlobCacheKey(key)))) {
         setQuranReciteStatus(q, 'ready');
         return;
       }
       setQuranReciteStatus(q, 'loading');
-      const url = await fetchQuranAudioObjectUrl(verseKey);
-      setQuranReciteStatus(q, url ? 'ready' : '');
+      const urls = await Promise.all(keys.map(key => fetchQuranAudioObjectUrl(key)));
+      setQuranReciteStatus(q, urls.every(Boolean) ? 'ready' : '');
     } catch (e) {
       console.warn('quran prefetch question:', e);
       setQuranReciteStatus(q, '');
@@ -4713,7 +4727,7 @@ async function searchVerseKey(snippet) {
 
 async function resolveVerseKeyForQuestion(q) {
   if (q?.id === 'f6687348-8da8-4773-bc22-ca1b1bfecd9d') return null;
-  const mapped = getQuestionVerseKey(q?.id);
+  const mapped = getVerifiedQuranSpan(q)?.keys[0] || getQuestionVerseKey(q?.id);
   if (mapped) return mapped;
   const keys = await resolveAllVerseKeysForQuestion(q);
   return keys[0] || null;
@@ -4732,8 +4746,9 @@ function stopQuranAudio() {
   document.querySelectorAll('.quran-recite-btn.playing').forEach((b) => b.classList.remove('playing'));
 }
 
-function buildQuranReciteButtonHtml() {
-  return `<span class="quran-recite-wrap"><button type="button" class="quran-recite-btn" data-quran-recite aria-label="${getQuranReciteAria()}">${QURAN_RECITE_BTN_LABEL}</button><span class="quran-recite-status" hidden></span></span>`;
+function buildQuranReciteButtonHtml(span = null) {
+  const aria = span ? `${getQuranReciteAria()} (${span.label})` : getQuranReciteAria();
+  return `<span class="quran-recite-wrap"><button type="button" class="quran-recite-btn" data-quran-recite aria-label="${escapeHtml(aria)}">${QURAN_RECITE_BTN_LABEL}</button><span class="quran-recite-status" hidden></span></span>`;
 }
 
 function bindQuranReciteButton(root, q) {
@@ -4864,25 +4879,43 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
   return null;
 }
 
+async function playQuranSequence(keys, btn, { speakToken = hybridSpeechToken } = {}) {
+  const ordered = [...new Set(keys.filter(Boolean))];
+  if (!ordered.length) return false;
+  let owned = null;
+  for (const key of ordered) {
+    if (speakToken !== hybridSpeechToken || (owned != null && owned !== quranPlayToken)) return false;
+    clearTtsAudio();
+    owned = await playQuranRecitation(key, btn, { interruptAll: false });
+    if (owned == null || owned !== quranPlayToken || speakToken !== hybridSpeechToken) return false;
+    await waitForQuranIdle(owned);
+  }
+  return speakToken === hybridSpeechToken && owned === quranPlayToken;
+}
+
 async function playQuranForQuestion(q, btn) {
   if (!q) return;
   stopSpeaking();
-  if (btn) btn.disabled = true;
+  const token = hybridSpeechToken;
+  if (btn) { btn.disabled = true; btn.dataset.quranRequest = String(token); }
   try {
     const verseKey = await resolveVerseKeyForQuestion(q);
+    if (token !== hybridSpeechToken) return;
     if (!verseKey) {
       if (typeof showToast === 'function') showToast('لم نتمكن من تحديد الآية في القرآن', 'err');
       return;
     }
-    const ready = quranAudioBlobCache.has(quranBlobCacheKey(verseKey));
+    const keys = getQuestionQuranKeys(q, verseKey);
+    const ready = keys.every(key => quranAudioBlobCache.has(quranBlobCacheKey(key)));
     if (!ready) setQuranReciteStatus(q, 'loading');
-    if (btn && !ready) btn.textContent = '⏳...';
-    if (btn) btn.textContent = QURAN_RECITE_BTN_LABEL;
-    await playQuranRecitation(verseKey, btn);
-    const nowReady = quranAudioBlobCache.has(quranBlobCacheKey(verseKey));
+    if (btn) btn.textContent = ready ? QURAN_RECITE_BTN_LABEL : '⏳...';
+    const completed = await playQuranSequence(keys, btn, { speakToken: token });
+    if (token !== hybridSpeechToken) return;
+    const nowReady = completed && keys.every(key => quranAudioBlobCache.has(quranBlobCacheKey(key)));
     setQuranReciteStatus(q, nowReady ? 'ready' : '');
   } finally {
-    if (btn) {
+    if (btn && btn.dataset.quranRequest === String(token)) {
+      delete btn.dataset.quranRequest;
       btn.disabled = false;
       btn.textContent = QURAN_RECITE_BTN_LABEL;
     }
@@ -4984,16 +5017,17 @@ function updateQuranReciteSlot(q) {
 
   main?.classList.add('has-ayah');
   // Full ayah Hudhaify will recite — inline after the question mark (not a separate box).
+  const span = getVerifiedQuranSpan(q);
   if (inline) {
     inline.hidden = false;
-    const local = getLocalAyahSnippet(verseKey);
+    const local = span?.text || getLocalAyahSnippet(verseKey);
     inline.textContent = formatAyahDisplay(local) || '…';
   }
   slot.style.display = '';
-  slot.innerHTML = buildQuranReciteButtonHtml();
+  slot.innerHTML = buildQuranReciteButtonHtml(span);
   bindQuranReciteButton(slot, q);
   prefetchQuranForQuestion(q);
-  void fillAyahTextElements(inline || slot, verseKey, { preferSnippet: false, compact: false });
+  if (!span) void fillAyahTextElements(inline || slot, verseKey, { preferSnippet: false, compact: false });
 }
 
 
@@ -5628,7 +5662,7 @@ function speakQuestion({ fromTap = false } = {}) {
         // 2) Ayah — sync key only (never hang on network verse search).
         const verseKeyForRecite = getPrimaryVerseKeyForQuestion(q);
         if (verseKeyForRecite && shouldReciteHudhaifyForQuestion(q, questionText || q.q) && !questionStemAsksSurahName(q)) {
-          await awaitHudhaifyThenContinue(verseKeyForRecite, btn, { interruptAll: false });
+          await playQuranSequence(getQuestionQuranKeys(q, verseKeyForRecite), btn, { speakToken: token });
         }
         if (token !== hybridSpeechToken || state.idx !== askIdx) return;
         await waitForQuranIdle();
@@ -6514,9 +6548,18 @@ function buildCitationMetaInline(q, { verseKey = '', showedAyah = false } = {}) 
   return `<span class="book-cite-meta"> · ${parts.join(' · ')}</span>`;
 }
 
-function isMultiAyahCitation(q) {
-  return ['6a607ce4-658c-424f-ae9b-a2c88dfeafeb','cf9d9880-aa01-496c-9b11-28ea8dccbb08','445f59e9-9003-48d1-88b1-df671eddbbfd','489d8450-b71e-4eab-8653-8af373f67d0d','63c2cfd9-1172-45ec-b2af-f28925cc1053','d510b762-1fe3-2f22-dd1e-88163a00e52b'].includes(q?.id)
-    || ['يا أيها المدثر قم فأنذر','أفرأيتم اللات والعزى ومناة الثالثة الأخرى'].some(s => normalizeArabicForMatch(getCitationBodyText(q)).includes(normalizeArabicForMatch(s)));
+// Source-verified consecutive passages only (Quran 53:19–20, 74:1–2, 103:1–3).
+const VERIFIED_QURAN_SPANS = [
+  { keys: ['53:19','53:20'], ids: ['94c4e444-476e-50ec-1160-472655b5cfed','7553099d-8f57-26fe-d67f-1169936f4a29','6a607ce4-658c-424f-ae9b-a2c88dfeafeb','cf9d9880-aa01-496c-9b11-28ea8dccbb08'], text: 'أَفَرَأَيْتُمُ اللَّاتَ وَالْعُزَّىٰ ۝ وَمَنَاةَ الثَّالِثَةَ الْأُخْرَىٰ', label: 'النجم ١٩–٢٠' },
+  { keys: ['74:1','74:2'], ids: ['bb712df7-5aa7-7e07-7cd8-89a90d6efb19','445f59e9-9003-48d1-88b1-df671eddbbfd','489d8450-b71e-4eab-8653-8af373f67d0d'], text: 'يَا أَيُّهَا الْمُدَّثِّرُ ۝ قُمْ فَأَنْذِرْ', label: 'المدثر ١–٢' },
+  { keys: ['103:1','103:2','103:3'], ids: ['d510b762-1fe3-2f22-dd1e-88163a00e52b','63c2cfd9-1172-45ec-b2af-f28925cc1053'], text: 'وَالْعَصْرِ ۝ إِنَّ الْإِنْسَانَ لَفِي خُسْرٍ ۝ إِلَّا الَّذِينَ آمَنُوا وَعَمِلُوا الصَّالِحَاتِ وَتَوَاصَوْا بِالْحَقِّ وَتَوَاصَوْا بِالصَّبْرِ', label: 'العصر ١–٣' }
+];
+function getVerifiedQuranSpan(q) {
+  return VERIFIED_QURAN_SPANS.find(span => span.ids.includes(q?.id)) || null;
+}
+function getQuestionQuranKeys(q, primary) {
+  const span = getVerifiedQuranSpan(q);
+  return span ? [...span.keys] : (primary ? [primary] : []);
 }
 
 function buildBookCitationHtml(q) {
@@ -6531,10 +6574,14 @@ function buildBookCitationHtml(q) {
   let bodyHtml = '';
   let actionsHtml = '';
 
-  if (citeBody && verseKey && isMultiAyahCitation(q)) {
-    bodyHtml = `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}` +
-      '<span class="book-cite-meta"> · التلاوة للآية الأولى فقط</span>';
-    actionsHtml = `<div class="book-cite-actions">${buildQuranReciteButtonHtml()}</div>`;
+  const span = getVerifiedQuranSpan(q);
+  if (span && verseKey) {
+    const spanText = formatAyahDisplay(span.text);
+    const sameQuote = normalizeArabicForMatch(citeBody || '').replace(/[^\p{L}\p{N}]/gu,'') === normalizeArabicForMatch(span.text).replace(/[^\p{L}\p{N}]/gu,'');
+    bodyHtml = (citeBody && !sameQuote ? `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}<br>` : '') +
+      `<span class="book-cite-ayah">${escapeHtml(spanText)}</span><span class="book-cite-meta"> · ${escapeHtml(span.label)}</span>`;
+    actionsHtml = `<div class="book-cite-actions">${buildQuranReciteButtonHtml(span)}</div>`;
+    showedAyah = true;
   } else if (citeBody && !quoteIsAyah) {
     bodyHtml = `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}`;
   } else if (verseKey && (quoteIsAyah || !citeBody)) {
@@ -7851,6 +7898,91 @@ function startGame() {
   }
 }
 
+// Reviewed editorial queue, not a judgment about answer correctness. The 71 IDs
+// occur once in each effective bundle/cloud bank. Clear an ID only after wording review.
+const WORDING_REVIEW_IDS = new Set([
+  "a2193183-1fae-524d-f67a-aa8201744fa4",
+  "6d926dd8-cfe5-8573-4427-38044f6ed8b8",
+  "906b9850-0a26-a499-222b-a33ecde138c5",
+  "75664f37-3afd-0dfb-adc9-cd9994b1dc3d",
+  "f1a6c469-15e1-56f0-a44a-06b57f1780d8",
+  "2f1b3b32-0cdd-7502-4d4b-b946c30534da",
+  "03b27c61-5b02-557b-596e-9601c22a5e92",
+  "64a1726d-4b2f-8504-3cfc-b18a7cdc42ee",
+  "437ad277-3c89-1263-1b74-9204fbc5f5aa",
+  "4397f405-8af7-d524-a75f-435909283aac",
+  "425762b4-61b3-abfa-d422-cdc225e731a2",
+  "896c6dfb-64c6-d874-95dc-dee6f3d668cb",
+  "cfc9e71a-7c34-4fcb-1e30-b70255ca7f4e",
+  "9e259b14-a48b-93c8-6f84-7cdaf6bcb3c4",
+  "6a19ccc6-f254-fe98-d63c-81a6dfa1cdda",
+  "8b5637fa-bb34-d293-074e-057706eaf146",
+  "91a6c372-020a-6863-2ba6-7e8483517391",
+  "25e5403b-55ef-a07f-9766-812f0057be86",
+  "8857258e-936b-5493-f566-1ad754f6fa30",
+  "d2a20a31-fd50-ad5c-5b27-54c2ae1671f0",
+  "5e7bae87-bd7d-512c-9c59-70167b1259ee",
+  "099f23ff-6051-2d9f-41cb-9c23238361e6",
+  "846fe9ec-4924-a41a-70e4-c51a9507d649",
+  "5a98a349-c5d8-544b-49ec-ee151c7a6fc4",
+  "484b48a0-41f5-91cf-e39d-edb9ae868301",
+  "dd51ea0f-f4e5-f742-33e7-83462205db05",
+  "12c566c3-8740-a38c-1dde-5317d83b3ca5",
+  "bb99556a-58c7-049a-d21c-0bd9d39a1708",
+  "19d99ff8-694d-56fb-07dc-7c0e004794c9",
+  "9a20847b-9b06-d2af-b0f4-60cd850bb674",
+  "cbe119d0-2dd7-6ef0-2f2f-521675e8f85b",
+  "bd0fff2f-0a4f-399e-5cdb-d186571a8c92",
+  "d814a840-58ac-2179-1c8e-bf09252504d9",
+  "8be3cabe-ff07-592c-3b9c-5f3601dee012",
+  "464b1057-57fe-aeb9-90a5-802d7f23a0ba",
+  "1bc930e0-47a5-ae0e-ee04-77c987ff4bd1",
+  "c56f0704-53a2-1ddd-1835-f6c779c2443a",
+  "c297287c-cea1-ae05-3c35-7e5365404015",
+  "7c5e3c1f-d652-cdd6-31ea-88ee8a6cf830",
+  "7a01ef3d-e455-3330-06ce-14e77ac64941",
+  "7ca0f3a8-fa82-1beb-f697-7342cfbf1c61",
+  "02f984b0-6e9b-c756-f74c-47ce3ab0d4a2",
+  "a74fd505-de4e-a44d-1446-80ed00ce0878",
+  "d073fc69-659f-a959-8a27-26547ac8e2af",
+  "61306d65-b4a6-b6a7-0c02-0995070571b8",
+  "81217de3-9634-fe40-8bc5-901b2c899f7f",
+  "eaaebb18-d8d4-24f3-437d-6ccb291930b9",
+  "094dda57-ab07-a877-c831-35a1547406a7",
+  "b23a3a09-6689-d7f6-a93a-54bf7a57001a",
+  "9098bdf4-f17e-a785-7da1-de1817bf8b74",
+  "5e09b3cf-15ad-e7a0-a253-8d558d48999e",
+  "ea1bdf15-c744-c990-aabf-ac8449bc9e18",
+  "cf2f39f4-bbb9-3563-384b-f08871b45bc1",
+  "e6625894-00f3-6965-16d9-befd4807efde",
+  "0fbc2f0d-d298-55b4-faf5-61d0bf47ae9c",
+  "5e2b8c69-bffc-3fe5-494c-e219be557c6d",
+  "14a86a81-79b7-5025-81b6-cf28890e3cbc",
+  "dcbd46f3-c4c0-4ad1-7338-fc307df1020c",
+  "0cccbf55-d6f0-f0a9-1297-7c3763ad035d",
+  "38d59623-17fa-6862-336b-d53c355a56a0",
+  "f7cad26c-0bd3-d972-68b9-0c0580d8126c",
+  "031be154-3c4f-ca8d-372a-ea9b94c806cc",
+  "dea419eb-30e5-a731-fbac-fa1c33f149cb",
+  "5dc0cd57-1d12-f4d9-e761-b34ed48cc0f0",
+  "3d4d6b26-1dd8-f603-ac83-c7080a2a8a8e",
+  "7439f688-1ff6-4811-0061-d148ba81bd44",
+  "fd7131dd-dcbd-3e81-33d3-877b0e0d8de2",
+  "262dd6f0-29d6-3681-35c3-c67066d5fd6c",
+  "3fd9a284-0813-2253-4b49-c872aa4630aa",
+  "11041d31-a78a-671e-f791-5f9084e1de31",
+  "dec1f15b-7823-52e7-c041-486cdf6a2e2c"
+]);
+function needsQuestionWordingReview(q) {
+  if (q?.book !== 'nawawi' || q?.type !== 'mc' || !WORDING_REVIEW_IDS.has(q.id)) return false;
+  const stem = normalizeArabicForMatch(q.q || '');
+  return ['هل هذا من فوائد الحديث','من فوائد الحديث'].some(prefix => stem.startsWith(normalizeArabicForMatch(prefix)));
+}
+function updateQuestionWordingReview(q, elementId) {
+  const el = document.getElementById(elementId);
+  if (el) el.hidden = !needsQuestionWordingReview(q);
+}
+
 function renderQ() {
   if (state.idx >= state.questions.length) { void endGame(); return; }
   const q = state.questions[state.idx];
@@ -7878,6 +8010,7 @@ function renderQ() {
     qEl.textContent = displayFieldText(q, 'q', q.q) || stripArabicDiacritics(q.q || '');
   };
   paintQuestionText();
+  updateQuestionWordingReview(q, 'q-wording-review');
   document.getElementById('q-book-badge').textContent = BOOK_LABELS[q.book] || q.book;
   document.getElementById('q-type-badge').style.display = q.type === 'tf' ? 'inline-block' : 'none';
   updateVoiceUI();
@@ -8146,6 +8279,7 @@ function renderReviewItem() {
   const total = state.wrongLog.length;
   document.getElementById('review-progress').textContent = `خطأ ${state.reviewIdx + 1} من ${total}`;
   document.getElementById('review-q').textContent = q.q;
+  updateQuestionWordingReview(q, 'review-wording-review');
   document.getElementById('review-answer').innerHTML = '';
   const reviewExp = document.getElementById('review-exp');
   reviewExp.innerHTML = buildAnswerFeedbackHtml(q, false, item.picked || '');
