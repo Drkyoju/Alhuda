@@ -217,6 +217,51 @@ const sequenceTest = await vm.runInContext(`(async function () {
 })()`,ctx,{timeout:10000});
 result.assertions+=sequenceTest.assertions;
 console.log('Sequential playback and cancellation mock checks:',sequenceTest.assertions);
+
+const followup = await vm.runInContext(`(async function(){
+  let count=0;
+  const check=(condition,msg)=>{count++;if(!condition)throw Error(msg)};
+  const phrase='فلا تخافوهم وخافون ان كنتم مؤمنين';
+  check(SPEECH_PHRASE_MAP[normalizeArabicForMatch(phrase)]==='فَلَا تَخَافُوهُمْ وَخَافُونِ إِنْ كُنْتُمْ مُؤْمِنِينَ','normalized phrase key must hit');
+  check(applyManualSpeechDiacritics(phrase)==='فَلَا تَخَافُوهُمْ وَخَافُونِ إِنْ كُنْتُمْ مُؤْمِنِينَ','bare verse must recover curated phrase');
+  check(SPEECH_WORD_MAP['وخافون']==='وَخَافُونِ','bare word key must hit');
+  check(applyWordDiacritics('وخافون')==='وَخَافُونِ','bare word fallback pronunciation');
+  // A cloud-only ID; old cache fixture mirrors the existing targeted verified-answer regression.
+  const previous={id:'b3ed2d52-6441-4845-ad3d-cc8cfc2a0f9b',book:'nawawi',cat:'حديث 27',type:'mc',level:'easy',q:'الإثم ما حاك في ماذا؟',a:['نفسك','قلبك','صدرك','عقلك'],c:0,exp:'old explanation',quote:'old quote'};
+  const original=JSON.stringify(previous);
+  const restored=restoreVerifiedCachedQuestions([previous])[0];
+  check(restored.id===previous.id&&restored.c===2,'offline cache corrected answer');
+  check(restored.quote.includes('ما حاك في صدرك'),'offline quote correct');
+  check(JSON.stringify(previous)===original,'cache migration must not mutate snapshot');
+  check(JSON.stringify(restoreVerifiedCachedQuestions([restored])[0])===JSON.stringify(restored),'offline correction is idempotent');
+  const unknown={id:'unknown-fixture',book:'not-bank',type:'tf',q:'نص غير متصل',tf:true};
+  check(JSON.stringify(restoreVerifiedCachedQuestions([unknown])[0])===JSON.stringify(unknown),'unrelated cache row unchanged');
+  const originalRender=renderReviewItem,originalShow=show,originalRecitation=playQuranRecitation,originalWait=waitForQuranIdle;
+  const oldWrongLog=state.wrongLog,oldReviewIdx=state.reviewIdx,oldReturn=state.reviewReturn;
+  let paused=0, rendered=-1, calls=[],shown='';
+  try{
+    state.wrongLog=[{q:{id:'one'}},{q:{id:'two'}}];state.reviewIdx=0;state.reviewReturn='game';
+    renderReviewItem=()=>{rendered=state.reviewIdx};show=(screen)=>{shown=screen};
+    playQuranRecitation=async key=>{calls.push(key);quranAudio={pause(){paused++}};return ++quranPlayToken};
+    waitForQuranIdle=async()=>{nextReview()};
+    const token=hybridSpeechToken;
+    check(!(await playQuranSequence(['103:1','103:2'],null,{speakToken:token})),'review navigation terminates sequence');
+    check(calls.join(',')==='103:1','review navigation must not play second verse');
+    check(paused===1&&rendered===1&&hybridSpeechToken!==token,'next item cancels active audio before render');
+    quranAudio={pause(){paused++}}; const endToken=hybridSpeechToken;
+    nextReview();
+    check(paused===2&&shown==='game'&&hybridSpeechToken!==endToken,'exit to game stops audio too');
+  }finally{renderReviewItem=originalRender;show=originalShow;playQuranRecitation=originalRecitation;waitForQuranIdle=originalWait;state.wrongLog=oldWrongLog;state.reviewIdx=oldReviewIdx;state.reviewReturn=oldReturn;}
+  return count;
+})()`,ctx,{timeout:10000});
+const generator=fs.readFileSync(root+'scripts/build_question_verse_map.mjs','utf8');
+const verseSource=fs.readFileSync(root+'question-verse-map.js','utf8');
+assert.ok(generator.includes("'63c2cfd9-1172-45ec-b2af-f28925cc1053': '103:1'")&&verseSource.includes('"63c2cfd9-1172-45ec-b2af-f28925cc1053": "103:1"'),'manual source and committed map agree on verified verse');
+const appSources=fs.readFileSync(root+'app.js','utf8');
+assert.ok(appSources.includes('QUESTIONS[book] = restoreVerifiedCachedQuestions(rows)')&&appSources.includes('QUESTIONS[book] = restoreVerifiedCachedQuestions(cached)'),'both offline restoration entry points use corrected rows');
+result.assertions+=followup+2;
+console.log('Offline, normalized speech, review navigation, generator followup checks:',followup+2);
+
 const html=fs.readFileSync(root+'index.html','utf8');
 assert.ok(html.includes('id="q-wording-review" hidden')&&html.includes('id="review-wording-review" hidden')&&html.includes('تحتاج مراجعة الصياغة')&&html.includes('aria-hidden="true">★')&&html.includes('.wording-review-flag[hidden]'));
 result.assertions++;

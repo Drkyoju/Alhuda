@@ -7099,6 +7099,11 @@ function applyVerifiedQuestionCorrections(q) {
   return q;
 }
 
+// Older cached rows use the same mapped schema as the loaded bank.
+function restoreVerifiedCachedQuestions(rows) {
+  return dedupeQuestionList(rows.map(q => applyVerifiedQuestionCorrections(overlayLocalBankQuestion(q))));
+}
+
 function ingestBookQuestions(book, rows) {
   if (!['tawheed', 'usool', 'nawawi'].includes(book)) return;
   const mapped = (rows || []).map((q) => applyVerifiedQuestionCorrections(overlayLocalBankQuestion({
@@ -7192,7 +7197,7 @@ async function loadBookQuestions(book) {
       const cached = offline?.books?.[book];
       if (cached?.length && cached.length > 30) {
         // Offline full-ish cache only
-        QUESTIONS[book] = dedupeQuestionList(cached);
+        QUESTIONS[book] = restoreVerifiedCachedQuestions(cached);
         bookLoadState[book] = true;
         console.debug(`[questions] loaded ${book} from offline cache`);
       } else if (!QUESTIONS[book]?.length) {
@@ -7367,7 +7372,7 @@ async function loadQuestions() {
       for (const book of QUESTION_BOOKS) {
         const rows = offline.books[book];
         if (rows?.length) {
-          QUESTIONS[book] = dedupeQuestionList(rows);
+          QUESTIONS[book] = restoreVerifiedCachedQuestions(rows);
           bookLoadState[book] = rows.length > 30;
           any = true;
         }
@@ -8355,11 +8360,13 @@ function nextReview() {
     exitReview();
     return;
   }
+  stopSpeaking();
   state.reviewIdx++;
   renderReviewItem();
 }
 
 function exitReview() {
+  stopSpeaking();
   const ret = state.reviewReturn || 'results';
   show(ret);
   if (ret === 'game') {
