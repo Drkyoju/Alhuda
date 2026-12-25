@@ -148,7 +148,7 @@ const MANUAL = {
   '1b9766d1-9a5b-4a94-b14e-3d25da5ed64d': '6:82',
   '1c540d83-e6cf-4e0a-ac72-1b7c13394296': '27:62',
   '654e7e3e-b5a0-4be7-9adc-8568f5b456a8': '9:31',
-  '63c2cfd9-1172-45ec-b2af-f28925cc1053': '16:125',
+  '63c2cfd9-1172-45ec-b2af-f28925cc1053': '103:1',
   // Thematic expansions — question topic clearly tied to a verse (recite button).
   '5aeee9f3-c1a0-44e9-a85e-f26691ac1502': '51:56',
   '7b78ac3b-81f5-4337-b0b1-465be18514d2': '51:56',
