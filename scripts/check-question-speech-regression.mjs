@@ -152,6 +152,31 @@ const result=vm.runInContext(`
    updateQuestionWordingReview(markerFixture,'review-wording-review'); exact(markerNode.hidden,false,'marker appears in review');
    updateQuestionWordingReview({...markerFixture,id:'not-listed'},'review-wording-review'); exact(markerNode.hidden,true,'review marker hidden on next unflagged question');
  } finally {document.getElementById=originalGet;}
+
+ const correctedFields=[
+ ['cdcf1909-c177-465a-8192-c6ba6fd2bdd7','q','مَا هُوَ الشِّرْكُ الْأَصْغَرُ الَّذِي خَشِيَهُ النَّبِيُّ عَلَى أُمَّتِهِ أَكْثَرَ مِنَ الْمَسِيحِ الدَّجَّالِ؟'],
+ ['ab907a81-fd29-4415-f55b-c9feb0449f8e','q','مَا الْمُرَادُ بِالْعَمَلِ الصَّالِحِ؟'],
+ ['ab907a81-fd29-4415-f55b-c9feb0449f8e','a2','الْعَمَلُ الْمُوَافِقُ لِسُنَّةِ رَسُولِ اللَّهِ'],
+ ['d8425a0c-a97f-41a0-a601-876587f77f94','q','فِي الْحَدِيثِ الْقُدْسِيِّ: «وَأَنَا أَغْفِرُ الذُّنُوبَ جَمِيعًا فَاسْتَغْفِرُونِي أَغْفِرْ لَكُمْ».'],
+ ['4e0c618e-520b-4511-9a67-5b9f328aa7c3','a0','سَهَّلَ اللَّهُ لَهُ طَرِيقًا إِلَى الْجَنَّةِ'],
+ ['13d43d42-9990-4713-b002-fb1a5a675b9c','a0','شِرْكٌ أَكْبَرُ إِنِ اعْتَقَدَ أَنَّ النَّوْءَ يُنْشِئُ الْمَطَرَ اسْتِقْلَالًا، وَشِرْكٌ أَصْغَرُ إِنْ نَسَبَهُ لِلنَّجْمِ مَعَ اعْتِقَادِ أَنَّ اللَّهَ الْخَالِقُ'],
+ ['a45c0c04-0e89-42f3-a392-f2606b766bf4','q','فِي الْحَدِيثِ التَّاسِعِ وَالْعِشْرِينَ حَذَّرَ النَّبِيُّ ﷺ مِنْ حَصَائِدِ الْأَلْسُنِ وَأَنَّهَا سَبَبٌ لِدُخُولِ النَّارِ.']
+ ];
+ const pnorm=s=>String(s).replace(/ﷺ/g,' صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ ').replace(/[«»﴿﴾؟?!.,،:؛]/g,' ').replace(/\\s+/g,' ').trim().normalize('NFC');
+ for(const [id,field,expected] of correctedFields){
+   const row=Object.values(byBook).flat().find(r=>r.id===id);
+   const q=applyVerifiedQuestionCorrections({id:row.id,book:row.book,q:row.question_text,a:row.options,c:row.correct_index,type:row.type,tf:row.is_true});
+   const raw=field==='q'?q.q:q.a[Number(field.slice(1))];
+   exact(speechMatchesDisplay(expected,raw),true,'corrected field base words unchanged '+id+' '+field);
+   exact(SPEECH_BY_QUESTION_ID[id][field],expected,'exact curated pronunciation '+id+' '+field);
+   exact(speechTextFor(q,field,raw),expected,'exact display/speech field '+id+' '+field);
+   exact(pnorm(prepareTtsPayload(expected)),pnorm(expected),'actual prepared TTS exact '+id+' '+field);
+   exact(pnorm(stripForSpeech(expected)),pnorm(expected),'actual final stripForSpeech exact '+id+' '+field);
+   exact(pnorm(prepareTtsPayload(raw)),pnorm(expected),'bare fallback recovers exact verified phrase '+id+' '+field);
+   if(field!=='q')exact(diacritizeFieldText(q,raw),expected,'feedback exact pronunciation '+id+' '+field);
+   ok(!/([\\u064b-\\u065f])\\1/.test(stripForSpeech(expected)),'no adjacent duplicate harakat',q,{field});
+ }
+ exact(verifiedLessonPronunciation({id:'cdcf1909-c177-465a-8192-c6ba6fd2bdd7'},'q','نص آخر'),'','do not override changed consonants');
  audit('bundle',byBook)
  if(Object.values(QA_DB).some(x=>x.length>0)){
    audit('database',QA_DB);
