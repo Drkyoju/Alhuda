@@ -10,6 +10,7 @@
     "test:e2e": "playwright test tests/e2e-login.spec.js",
     "test:api": "playwright test tests/api-live.spec.js",
     "test:api:cranl": "LIVE_API_BASE=https://alhuda-zi6bbd.cranl.net playwright test tests/api-live.spec.js",
+    "test:question-regression": "node scripts/check-question-speech-regression.mjs",
     "test:tts-order": "playwright test tests/tts-order.spec.js",
     "check:baked-tts": "node scripts/check_baked_tts_coverage.mjs",
     "bump:version": "node scripts/bump_version.mjs --all",
