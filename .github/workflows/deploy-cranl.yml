@@ -33,7 +33,7 @@ jobs:
         run: npx playwright install chromium --with-deps
 
       - name: Run Playwright tests
-        run: npm run test:smoke && npm run test:a11y && npm run test:e2e
+        run: npm run test:question-regression && npm run test:smoke && npm run test:a11y && npm run test:e2e
         env:
           CI: true
 

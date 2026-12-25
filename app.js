@@ -3280,16 +3280,22 @@ function hasWellFormedTashkeel(s) {
   return marks >= 3 && marks >= letters * 0.12;
 }
 
-/** Attach detached fatha/damma/kasra/sukun to the nearest Arabic letter. */
+/** Reattach orphan marks only; never move a mark already attached to a word across its boundary. */
 function fixDetachedHarakat(s) {
-  let out = (s || '');
-  for (let i = 0; i < 8; i++) {
-    const next = out
-      .replace(/([\u0621-\u064A\u0671])\s+([\u064B-\u065F\u0670\u0610-\u061A]+)/g, '$1$2')
-      .replace(/([\u064B-\u065F\u0670\u0610-\u061A]+)\s+([\u0621-\u064A\u0671])/g, '$2$1');
-    if (next === out) break;
-    out = next;
-  }
+  const mergeMarks = (attached, detached) => [...new Set([...attached, ...detached])].join('');
+  let out = String(s || '');
+  // A marks-only token after an Arabic letter belongs to that preceding letter.
+  // Require the marks to end before whitespace/punctuation/end, not before another word.
+  out = out.replace(
+    /([\u0621-\u064A\u0671])([\u064B-\u065F\u0670\u0610-\u061A]*)\s+([\u064B-\u065F\u0670\u0610-\u061A]+)(?=\s|$|[،؛؟.!:»])/g,
+    (_, letter, attached, detached) => letter + mergeMarks(attached, detached)
+  );
+  // A mark at the *start* of a token (or the whole string) is truly detached.
+  // Preserve its preceding word boundary and avoid duplicate marks already on the letter.
+  out = out.replace(
+    /(^|\s)([\u064B-\u065F\u0670\u0610-\u061A]+)[ \t]*([\u0621-\u064A\u0671])([\u064B-\u065F\u0670\u0610-\u061A]*)/g,
+    (_, boundary, detached, letter, attached) => boundary + letter + mergeMarks(attached, detached)
+  );
   return out.replace(/\s+/g, ' ').trim();
 }
 
@@ -4172,7 +4178,7 @@ function getQuestionVerseKey(questionId) {
 
 /** Prefer mapped verse, else first sync key found in question content. */
 function getPrimaryVerseKeyForQuestion(q) {
-  if (!q) return null;
+  if (!q || q.id === 'f6687348-8da8-4773-bc22-ca1b1bfecd9d') return null;
   return getQuestionVerseKey(q.id) || findVerseKeysSync(getQuestionContentBlob(q))[0] || null;
 }
 
@@ -4706,6 +4712,7 @@ async function searchVerseKey(snippet) {
 }
 
 async function resolveVerseKeyForQuestion(q) {
+  if (q?.id === 'f6687348-8da8-4773-bc22-ca1b1bfecd9d') return null;
   const mapped = getQuestionVerseKey(q?.id);
   if (mapped) return mapped;
   const keys = await resolveAllVerseKeysForQuestion(q);
@@ -6507,6 +6514,11 @@ function buildCitationMetaInline(q, { verseKey = '', showedAyah = false } = {}) 
   return `<span class="book-cite-meta"> · ${parts.join(' · ')}</span>`;
 }
 
+function isMultiAyahCitation(q) {
+  return ['6a607ce4-658c-424f-ae9b-a2c88dfeafeb','cf9d9880-aa01-496c-9b11-28ea8dccbb08','445f59e9-9003-48d1-88b1-df671eddbbfd','489d8450-b71e-4eab-8653-8af373f67d0d','63c2cfd9-1172-45ec-b2af-f28925cc1053','d510b762-1fe3-2f22-dd1e-88163a00e52b'].includes(q?.id)
+    || ['يا أيها المدثر قم فأنذر','أفرأيتم اللات والعزى ومناة الثالثة الأخرى'].some(s => normalizeArabicForMatch(getCitationBodyText(q)).includes(normalizeArabicForMatch(s)));
+}
+
 function buildBookCitationHtml(q) {
   const bookQuote = getBookQuoteOnly(q);
   const citeBody = getCitationBodyText(q);
@@ -6519,7 +6531,11 @@ function buildBookCitationHtml(q) {
   let bodyHtml = '';
   let actionsHtml = '';
 
-  if (citeBody && !quoteIsAyah) {
+  if (citeBody && verseKey && isMultiAyahCitation(q)) {
+    bodyHtml = `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}` +
+      '<span class="book-cite-meta"> · التلاوة للآية الأولى فقط</span>';
+    actionsHtml = `<div class="book-cite-actions">${buildQuranReciteButtonHtml()}</div>`;
+  } else if (citeBody && !quoteIsAyah) {
     bodyHtml = `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}`;
   } else if (verseKey && (quoteIsAyah || !citeBody)) {
     const local = getLocalAyahSnippet(verseKey);
@@ -6968,14 +6984,35 @@ function overlayLocalBankQuestion(mappedQ) {
   };
 }
 
+// Exact-source overrides: apply to both cloud and bundled question variants.
+function applyVerifiedQuestionCorrections(q) {
+  if (q.id === 'a45c0c04-0e89-42f3-a392-f2606b766bf4') {
+    return {...q, q: 'في الحديث التاسع والعشرين حذّر النبي ﷺ من حصائد الألسن وأنها سبب لدخول النار.'};
+  }
+  if (q.id === 'c0cbca1e-37ae-41a7-b752-4062ec19577d') {
+    const answer = 'الثيب الزاني، والنفس بالنفس، والتارك لدينه المفارق للجماعة';
+    return {...q, a: [answer,...q.a.slice(1)], exp: answer, quote: answer};
+  }
+  if (q.id === 'b3ed2d52-6441-4845-ad3d-cc8cfc2a0f9b') {
+    return {...q, c: 2, exp: 'صدرك؛ كما في حديث النواس بن سمعان رضي الله عنه (رواه مسلم).', quote: 'البر حسن الخلق، والإثم ما حاك في صدرك'};
+  }
+  if (q.id === 'e62798c1-f97f-4ca7-926e-f3ab931b6b80') {
+    return {...q, a: ['ثمانون يوماً',...q.a.slice(1)], c: 3, exp: 'ثلاث مراحل، كل منها أربعون يوماً، بحسب الحديث المذكور.'};
+  }
+  if (q.id === '3cdbeda2-04b0-4613-8b63-361a74933d3c') {
+    return {...q, q: 'من الكلمات الأربع التي حدث بها رسول الله ﷺ عليًا رضي الله عنه: «لعن الله من ذبح»:'};
+  }
+  return q;
+}
+
 function ingestBookQuestions(book, rows) {
   if (!['tawheed', 'usool', 'nawawi'].includes(book)) return;
-  const mapped = (rows || []).map((q) => overlayLocalBankQuestion({
+  const mapped = (rows || []).map((q) => applyVerifiedQuestionCorrections(overlayLocalBankQuestion({
     id: q.id, book: q.book, cat: q.chapter, level: q.level, type: q.type,
     q: q.question_text, a: q.type === 'mc' ? q.options : null,
     c: q.type === 'mc' ? q.correct_index : null, tf: q.type === 'tf' ? q.is_true : null, exp: q.explanation,
     quote: q.source_quote || null, page: q.book_page != null ? q.book_page : null,
-  }));
+  })));
   mapped.sort((a, b) => {
     const ca = chapterSortIndex(book, a.cat);
     const cb = chapterSortIndex(book, b.cat);
