@@ -3990,7 +3990,7 @@ function buildFeedbackSpeechPlan(q, wrongText) {
       return;
     }
     const speech = diacritizeFieldText(q, text);
-    if (speech) plan.push({ type: 'tts', text: speech });
+    if (speech) plan.push({ type: 'tts', text: speech, fishSpeed: TTS_FISH_SPEED_ANSWER });
   };
   const wrong = String(wrongText || '').trim();
   if (wrong) {
@@ -4091,35 +4091,25 @@ async function speakFeedbackOnce(q, wrongText, btn) {
   if (btn) btn.classList.add('speaking');
   try {
     const plan = buildFeedbackSpeechPlan(q, wrongText);
-    let anyFail = false;
     for (const seg of plan) {
-      if (token !== hybridSpeechToken) break;
-      try {
-        if (seg.type === 'quran' && seg.verseKey) {
-          const span = getVerifiedQuranSpan(q);
-          if (span) {
-            const completed = await playQuranSequence(span.keys, btn, { speakToken: token });
-            if (!completed && token === hybridSpeechToken) anyFail = true;
-            break; // span is the terminal evidence sequence; don't play remaining segments twice.
-          }
-          await playQuranRecitation(seg.verseKey, btn, { interruptAll: false });
-        } else if (seg.type === 'tts' && seg.text?.trim()) {
-          const clean = prepareTtsPayload(seg.text) || stripForSpeech(seg.text);
-          if (clean) await speakTtsSegment(clean, btn, {
-            alreadyPrepared: true,
-            speakToken: token,
-            expectQuestionId: q.id,
-          });
-        }
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        anyFail = true;
-        console.warn('feedback segment:', e);
+      if (token !== hybridSpeechToken || q.id !== currentSpeechQuestionId()) return;
+      if (seg.type === 'quran' && seg.verseKey) {
+        const span = getVerifiedQuranSpan(q);
+        const keys = span?.keys || [seg.verseKey];
+        if (!await playQuranSequence(keys, btn, { speakToken: token })) return;
+        if (span) break; // The complete evidence range is terminal.
+      } else {
+        const clean = prepareTtsPayload(seg.text) || stripForSpeech(seg.text);
+        await speakLessonClip(clean, btn, {
+          fishSpeed: seg.fishSpeed ?? TTS_FISH_SPEED_QUESTION,
+          speakToken: token,
+          expectQuestionId: q.id,
+        });
       }
     }
-    if (anyFail) toastTtsFail();
   } catch (e) {
-    if (e.name !== 'AbortError') {
+    if (e.name !== 'AbortError' && token === hybridSpeechToken) {
+      recordTtsError(e, 'speakFeedback');
       console.warn('feedback tts:', e);
       toastTtsFail();
     }
@@ -4293,7 +4283,14 @@ function formatAyahDisplay(text) {
 }
 
 function getCanonicalAyahDisplay(verseKey) {
-  return window.LESSON_VERSES?.[verseKey] || '';
+  const source = window.LESSON_VERSES?.[verseKey] || '';
+  // These three Hudhaify tracks start at the first numbered ayah. The local
+  // source also carries the surah heading. Select the verse verbatim.
+  const heading = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ';
+  if (['74:1', '96:1', '103:1'].includes(verseKey) && source.startsWith(heading)) {
+    return source.slice(heading.length);
+  }
+  return source;
 }
 
 /** Asking «من سورة:» — do not paste the verse (leaks المدثر). */
@@ -5664,6 +5661,62 @@ function unlockTtsAudio() {
   } catch { /* ignore */ }
 }
 
+// A network retry must replay the failed field, never skip to a later answer.
+// AbortError also covers an intentional pause on the shared media element.
+async function speakLessonClip(clean, btn, options) {
+  if (!clean) throw new Error('missing lesson audio text');
+  const { speakToken, expectQuestionId, fishSpeed } = options;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assertTtsSpeakToken(speakToken);
+    if (currentSpeechQuestionId() !== expectQuestionId) throw ttsAbortError();
+    try {
+      await speakTtsSegment(clean, btn, { ...options, alreadyPrepared: true });
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError' || attempt || speakToken !== hybridSpeechToken) throw e;
+      forgetTtsMediaUrl(clean, fishSpeed);
+      await new Promise(resolve => setTimeout(resolve, 120));
+    }
+  }
+}
+
+// Autoplay, microphone replay and the options-only button share this queue.
+async function playLessonOptions(opts, btn, token, askId) {
+  const prepared = opts.map(opt => {
+    const verseKey = ayahVerseKeyForOption(opt);
+    if (verseKey) {
+      void fetchQuranAudioObjectUrl(verseKey).catch(() => {});
+      return { verseKey };
+    }
+    const text = prepareTtsPayload(opt) || stripForSpeech(String(opt || '').trim());
+    if (!text) throw new Error('missing option audio text');
+    preloadTtsMedia(text, TTS_FISH_SPEED_ANSWER);
+    return { text };
+  });
+  for (const [i, seg] of prepared.entries()) {
+    if (token !== hybridSpeechToken || currentSpeechQuestionId() !== askId) return;
+    const next = prepared[i + 1];
+    if (next?.text) preloadTtsMedia(next.text, TTS_FISH_SPEED_ANSWER);
+    if (seg.verseKey) {
+      if (!await playQuranSequence([seg.verseKey], btn, { speakToken: token })) {
+        if (token !== hybridSpeechToken) return;
+        throw new Error('incomplete recitation');
+      }
+    } else {
+      await speakLessonClip(seg.text, btn, {
+        clearAfter: false,
+        playbackRate: TTS_ANSWER_PLAYBACK_RATE,
+        fishSpeed: TTS_FISH_SPEED_ANSWER,
+        speakToken: token,
+        expectQuestionId: askId,
+      });
+    }
+    if (next && TTS_ANSWER_GAP_MS > 0 && token === hybridSpeechToken) {
+      await new Promise(resolve => setTimeout(resolve, TTS_ANSWER_GAP_MS));
+    }
+  }
+}
+
 function speakQuestion({ fromTap = false } = {}) {
   const q = state.questions[state.idx];
   // Auto-read follows the voice setting. A microphone tap replays even if auto-read is off.
@@ -5773,62 +5826,7 @@ function speakQuestion({ fromTap = false } = {}) {
         // Answers — every visible option, Fish-faster, back-to-back (tiny gap only).
         // Replay follows the same sequence. The options mic remains available separately.
         if (opts.length && voiceReadAnswers) {
-          const prepared = [];
-          for (const opt of opts) {
-            const ayahKey = ayahVerseKeyForOption(opt);
-            if (ayahKey) {
-              prepared.push({ kind: 'quran', verseKey: ayahKey });
-              void fetchQuranAudioObjectUrl(ayahKey).catch(() => {});
-              continue;
-            }
-            const oClean = prepareTtsPayload(opt) || stripForSpeech(String(opt || '').trim());
-            if (!oClean) throw new Error('missing option audio text');
-            prepared.push({ kind: 'tts', text: oClean });
-          }
-          // Kick any still-missing option fetches before the chain (parallel).
-          for (const seg of prepared) {
-            if (seg.kind === 'tts') preloadTtsMedia(seg.text, TTS_FISH_SPEED_ANSWER);
-            else if (seg.kind === 'quran') void fetchQuranAudioObjectUrl(seg.verseKey).catch(() => {});
-          }
-          for (let i = 0; i < prepared.length; i++) {
-            if (token !== hybridSpeechToken || state.idx !== askIdx) return;
-            const seg = prepared[i];
-            const next = prepared[i + 1];
-            if (next?.kind === 'tts') preloadTtsMedia(next.text, TTS_FISH_SPEED_ANSWER);
-            else if (next?.kind === 'quran') {
-              void fetchQuranAudioObjectUrl(next.verseKey).catch(() => {});
-            }
-            let played = false;
-            for (let attempt = 0; attempt < 2 && !played; attempt++) {
-              if (token !== hybridSpeechToken || state.idx !== askIdx) return;
-              try {
-                if (seg.kind === 'quran') {
-                  if (!await playQuranSequence([seg.verseKey], btn, { speakToken: token })) {
-                    throw new Error('incomplete recitation');
-                  }
-                } else {
-                  await speakTtsSegment(seg.text, btn, {
-                    clearAfter: false,
-                    alreadyPrepared: true,
-                    playbackRate: TTS_ANSWER_PLAYBACK_RATE,
-                    fishSpeed: TTS_FISH_SPEED_ANSWER,
-                    speakToken: token,
-                    expectQuestionId: askId,
-                  });
-                }
-                played = true;
-              } catch (e) {
-                if (e?.name === 'AbortError' || token !== hybridSpeechToken) return;
-                if (attempt === 1) throw new Error('option playback failed', { cause: e });
-                if (seg.kind === 'tts') forgetTtsMediaUrl(seg.text, TTS_FISH_SPEED_ANSWER);
-                await new Promise((r) => setTimeout(r, 120));
-              }
-            }
-            if (played && TTS_ANSWER_GAP_MS > 0 && i < prepared.length - 1) {
-              if (token !== hybridSpeechToken || state.idx !== askIdx) return;
-              await new Promise((r) => setTimeout(r, TTS_ANSWER_GAP_MS));
-            }
-          }
+          await playLessonOptions(opts, btn, token, askId);
         }
       } finally {
         if (token === hybridSpeechToken && btn) btn.classList.remove('speaking');
@@ -5898,14 +5896,18 @@ function toggleVoice() {
   localStorage.setItem('voiceOn', voiceOn);
   if (!voiceOn) stopSpeaking();
   updateVoiceUI();
-  if (document.getElementById('game')?.classList.contains('active') && state.questions.length) renderQ();
+  if (document.getElementById('game')?.classList.contains('active') && !state.answered && voiceOn) {
+    speakQuestion();
+  }
 }
 
 function toggleVoiceAnswers() {
   voiceReadAnswers = !voiceReadAnswers;
   localStorage.setItem('voiceReadAnswers', voiceReadAnswers);
   updateVoiceUI();
-  if (document.getElementById('game')?.classList.contains('active') && state.questions.length) renderQ();
+  if (document.getElementById('game')?.classList.contains('active') && !state.answered && voiceOn) {
+    speakQuestion();
+  }
 }
 
 /** Replay every visible option in display order. A verse option stays on Hudhaify. */
@@ -5919,42 +5921,14 @@ async function speakOptionsInOrder({ fromTap = false } = {}) {
   await ensureFullSpeechMapsForVoice();
   if (token !== hybridSpeechToken || currentSpeechQuestionId() !== q.id) return;
   const { optionList: opts } = buildQuestionSpeechParts(q);
-  if (!opts.length) return;
-  const askIdx = state.idx;
   const askId = q.id;
   if (btn) {
     btn.classList.add('speaking');
     btn.setAttribute('aria-busy', 'true');
   }
   try {
-    for (const opt of opts) {
-      const ayahKey = ayahVerseKeyForOption(opt);
-      if (ayahKey) void fetchQuranAudioObjectUrl(ayahKey).catch(() => {});
-      else prefetchTtsText(opt, TTS_VOICE, undefined, TTS_FISH_SPEED_ANSWER);
-    }
-    for (let i = 0; i < opts.length; i++) {
-      if (token !== hybridSpeechToken || state.idx !== askIdx) return;
-      if (state.questions?.[state.idx]?.id !== askId) return;
-      const opt = opts[i];
-      const ayahKey = ayahVerseKeyForOption(opt);
-      if (ayahKey) {
-        await awaitHudhaifyThenContinue(ayahKey, btn, { interruptAll: false });
-      } else {
-        const clean = prepareTtsPayload(opt) || stripForSpeech(String(opt || '').trim());
-        if (!clean) continue;
-        await speakTtsSegment(clean, btn, {
-          clearAfter: false,
-          alreadyPrepared: true,
-          playbackRate: TTS_ANSWER_PLAYBACK_RATE,
-          fishSpeed: TTS_FISH_SPEED_ANSWER,
-          speakToken: token,
-          expectQuestionId: askId,
-        });
-      }
-      if (i < opts.length - 1 && TTS_ANSWER_GAP_MS > 0) {
-        await new Promise((r) => setTimeout(r, TTS_ANSWER_GAP_MS));
-      }
-    }
+    if (opts.length !== (q.type === 'mc' ? q.a.length : 2)) throw new Error('incomplete option list');
+    await playLessonOptions(opts, btn, token, askId);
   } catch (e) {
     if (e?.name !== 'AbortError') {
       recordTtsError(e, 'speakOptions');

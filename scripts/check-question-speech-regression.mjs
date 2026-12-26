@@ -306,12 +306,16 @@ const runBankPlayback = async (dataset, name) => {
   ctx.playbackBank = dataset;
   const count = await vm.runInContext('(' + (async function () {
     const errors = [];
-    const stats = {questions:0, mc:0, tf:0, options:0, withAyah:0, ayahs:0, uniqueVerses:0};
+    const stats = {orders:0, feedback:0, replays:0, questions:0, mc:0, tf:0, options:0, withAyah:0, ayahs:0, uniqueVerses:0};
     const keys = new Set();
     const normalize = s => String(s || '').replace(/ﷺ/g,'صلى الله عليه وسلم').replace(/ﷻ/g,'جل جلاله')
       .replace(/ـ/g,'').replace(/[^ء-ي٠-٩0-9]/g,'');
     const assertOk = (ok,msg) => { if (!ok) throw new Error(msg); };
     let calls = [];
+    const permutations = a => a.length ? a.flatMap((item,i) =>
+      permutations(a.filter((_,j)=>j!==i)).map(tail=>[item,...tail])) : [[]];
+    const allOrders = permutations([0,1,2,3]);
+    let speeds = [];
     let active = false;
     const play = async s => {
       assertOk(!active,'overlap');
@@ -327,7 +331,10 @@ const runBankPlayback = async (dataset, name) => {
     unlockTtsAudio = () => {};
     prefetchTtsText = preloadTtsMedia = () => {};
     fetchQuranAudioObjectUrl = async () => '';
-    speakTextCloud = async text => play(prepareServerSpeech(text));
+    speakTextCloud = async (text,btn,voice,rate,options) => {
+      speeds.push(options?.fishSpeed);
+      return play(prepareServerSpeech(text));
+    };
     playQuranRecitation = async key => {
       assertOk(getActiveQuranReciter().key === 'hudhaify','wrong reciter');
       assertOk(getQuranRecitationUrls(key)[0].includes('reciter=hudhaify'),'wrong URL');
@@ -359,7 +366,14 @@ const runBankPlayback = async (dataset, name) => {
         if (key) {
           stats.withAyah++;
           const verses = getQuestionQuranKeys(q,key);
-          const joined = verses.map(k=>LESSON_VERSES[k]).join(' ۝ ');
+          const joined = verses.map(k => {
+            const original = LESSON_VERSES[k];
+            const excerpt = getCanonicalAyahDisplay(k);
+            if (['74:1','96:1','103:1'].includes(k)) {
+              assertOk(original === 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ '+excerpt,'opening verse boundary '+k);
+            } else assertOk(excerpt===original,'altered verse '+k);
+            return excerpt;
+          }).join(' ۝ ');
           assertOk(verses.every(k=>!!LESSON_VERSES[k]),'missing local verse '+key);
           assertOk(formatAyahDisplay(getVerifiedQuranSpan(q)?.text || getLocalAyahSnippet(key)) === '﴿ '+joined+' ﴾','verse altered');
           assertOk(buildBookCitationHtml(q).includes(joined),'feedback verse altered');
@@ -368,8 +382,10 @@ const runBankPlayback = async (dataset, name) => {
           }
         }
         expected.push(...visible);
-        calls = [];
+        calls = []; speeds = [];
         await speakQuestion();
+        assertOk(speeds.length === visible.length+1 && speeds[0] === TTS_FISH_SPEED_QUESTION &&
+          speeds.slice(1).every(s=>s===TTS_FISH_SPEED_ANSWER),'wrong speed');
         assertOk(calls.length === expected.length, 'incomplete queue '+calls.length+'/'+expected.length);
         for (let i=0;i<expected.length;i++) {
           const ok = expected[i].startsWith('@') ? calls[i] === expected[i] :
@@ -379,6 +395,40 @@ const runBankPlayback = async (dataset, name) => {
             assertOk(words.every(w=>/[ً-ْ]/.test(w)),'unpointed word in field '+i+' '+expected[i]);
           }
           assertOk(ok,'segment '+i+' expected '+expected[i]+' received '+calls[i]);
+        }
+        // Replay must use the identical fields, even for true/false and after shuffling.
+        const choiceCalls = calls.slice(-visible.length);
+        calls = []; speeds = [];
+        await speakOptionsInOrder({fromTap:true});
+        assertOk(JSON.stringify(calls) === JSON.stringify(choiceCalls),'option replay differs from autoplay');
+        assertOk(speeds.every(s=>s===TTS_FISH_SPEED_ANSWER),'option replay changed speed');
+        stats.replays++;
+        const correct = mc ? order.indexOf(q.c) : (q.tf ? 0 : 1);
+        for (let i=0;i<visible.length;i++) {
+          const wrong = i !== correct;
+          const target = [...(wrong ? ['إجابتك خاطئة',visible[i]] : []),'الإجابة الصحيحة',visible[correct],
+            ...expected.slice(1,-visible.length)];
+          calls = []; speeds = [];
+          await speakFeedbackOnce(q,wrong ? visible[i] : '',null);
+          assertOk(calls.length === target.length && calls.every((s,j) =>
+            target[j].startsWith('@') ? s === target[j] : normalize(s) === normalize(target[j])),
+            'feedback '+i+' '+JSON.stringify(calls)+' vs '+JSON.stringify(target));
+          assertOk(speeds.length===(wrong?4:2) && speeds.every((speed,j) =>
+            speed === (j%2 ? TTS_FISH_SPEED_ANSWER : TTS_FISH_SPEED_QUESTION)), 'feedback changed speed');
+          assertOk(calls[wrong?3:1]===choiceCalls[correct] && (!wrong || calls[1]===choiceCalls[i]),
+            'feedback spelling differs '+JSON.stringify([choiceCalls,calls]));
+          stats.feedback++;
+        }
+        if (mc) {
+          const asListed=order.map((_,i)=>normalize(visible[order.indexOf(i)]));
+          for (const permutation of allOrders) {
+            state.displayAnswerOrder = permutation;
+            const actual = buildQuestionOptionSpeechList(q);
+            assertOk(actual.length===4 && permutation.every((n,j)=>normalize(actual[j])===asListed[n]),
+              'permutation '+permutation);
+            stats.orders++;
+          }
+          state.displayAnswerOrder=order;
         }
         stats.questions++; stats[mc?'mc':'tf']++; stats.options += visible.length;
       } catch(e) {
@@ -433,6 +483,24 @@ const runBankPlayback = async (dataset, name) => {
     speakTextCloud=async t=>{await say(t);throw lessonInterrupted();};
     await speakFeedbackOnce(q,q.a[1],null);
     assertOk(calls.length===1,'paused feedback continued');
+    speakTextCloud=say;
+    // A transient loss only retries the same option, even if it is the last one.
+    for (const failedAt of [0,1,2,3]) {
+      calls=[];
+      const attempts=[];
+      speakTextCloud=async (...args)=>{
+        attempts.push(args[0]);
+        if (attempts.length===failedAt+1) throw new Error('temporary network interruption');
+        await say(...args);
+      };
+      await speakOptionsInOrder({fromTap:true});
+      assertOk(calls.length===4 && attempts.length===5 && attempts[failedAt]===attempts[failedAt+1],
+        'option retry failed at '+failedAt);
+    }
+    calls=[];
+    speakTextCloud=async text=>{calls.push(text);throw new Error('disconnected');};
+    await speakFeedbackOnce(q,q.a[1],null);
+    assertOk(calls.length===2 && calls[0]===calls[1],'feedback skipped a failed clip');
     speakTextCloud=say;
     const reviewed = pool.filter(r=>WORDING_REVIEW_IDS.has(r.id));
     for (const item of reviewed) {
