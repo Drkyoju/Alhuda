@@ -366,7 +366,14 @@ const runBankPlayback = async (dataset, name) => {
         if (key) {
           stats.withAyah++;
           const verses = getQuestionQuranKeys(q,key);
-          const joined = verses.map(k=>LESSON_VERSES[k]).join(' ۝ ');
+          const joined = verses.map(k => {
+            const original = LESSON_VERSES[k];
+            const excerpt = getCanonicalAyahDisplay(k);
+            if (['74:1','96:1','103:1'].includes(k)) {
+              assertOk(original === 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ '+excerpt,'opening verse boundary '+k);
+            } else assertOk(excerpt===original,'altered verse '+k);
+            return excerpt;
+          }).join(' ۝ ');
           assertOk(verses.every(k=>!!LESSON_VERSES[k]),'missing local verse '+key);
           assertOk(formatAyahDisplay(getVerifiedQuranSpan(q)?.text || getLocalAyahSnippet(key)) === '﴿ '+joined+' ﴾','verse altered');
           assertOk(buildBookCitationHtml(q).includes(joined),'feedback verse altered');

@@ -4283,7 +4283,14 @@ function formatAyahDisplay(text) {
 }
 
 function getCanonicalAyahDisplay(verseKey) {
-  return window.LESSON_VERSES?.[verseKey] || '';
+  const source = window.LESSON_VERSES?.[verseKey] || '';
+  // These three Hudhaify tracks start at the first numbered ayah. The local
+  // source also carries the surah heading. Select the verse verbatim.
+  const heading = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ';
+  if (['74:1', '96:1', '103:1'].includes(verseKey) && source.startsWith(heading)) {
+    return source.slice(heading.length);
+  }
+  return source;
 }
 
 /** Asking «من سورة:» — do not paste the verse (leaks المدثر). */
