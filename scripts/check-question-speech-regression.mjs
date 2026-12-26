@@ -419,6 +419,18 @@ const runBankPlayback = async (dataset, name) => {
     await speakQuestion();
     assertOk(calls.length===1,'cancelled question continued');
     speakTextCloud=say;
+    state.questions=[q]; state.idx=0;
+    for (const position of [1,2,4]) {
+      calls=[];
+      speakTextCloud=async t=>{await say(t);if(calls.length===position)throw lessonInterrupted();};
+      await speakQuestion();
+      assertOk(calls.length===position,'pause caused retry or skipped to next answer');
+    }
+    calls=[];
+    speakTextCloud=async t=>{await say(t);throw lessonInterrupted();};
+    await speakFeedbackOnce(q,q.a[1],null);
+    assertOk(calls.length===1,'paused feedback continued');
+    speakTextCloud=say;
     const reviewed = pool.filter(r=>WORDING_REVIEW_IDS.has(r.id));
     for (const item of reviewed) {
       assertOk(!normalize(item.q).includes(normalize(item.a[item.c])),'reveals answer '+item.id);

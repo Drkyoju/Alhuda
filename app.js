@@ -2250,6 +2250,14 @@ function ttsAbortError() {
   return new DOMException('Aborted', 'AbortError');
 }
 
+// A user or the OS can pause the shared element without changing the quiz
+// token. Never turn that pause into a retry or advance to another segment.
+function lessonInterrupted() {
+  const err = new Error('lesson audio interrupted');
+  err.name = 'AbortError';
+  return err;
+}
+
 /**
  * Join an in-flight prefetch BUT honor the caller's abort signal.
  * Previous bug: kick used signal=undefined, speak joined the same promise and
@@ -4053,7 +4061,7 @@ function shouldReciteHudhaifyForQuestion(q, questionText = '') {
   if (!verseKey) return false;
   const map = (typeof window !== 'undefined' && window.QUESTION_VERSE_MAP) || {};
   // Explicit map entry = intentional ayah link → always recite.
-  if (map[q.id]) return true;
+  if (map[q.id] || map[q.bankId]) return true;
   const cite = (typeof getCitationBodyText === 'function' ? getCitationBodyText(q) : '') || String(q?.quote || '');
   const qBlob = `${questionText || q.q || ''} ${cite}`;
   // Any ayah marker / snippet / resolvable key in the question → Hudhaify.
@@ -4877,6 +4885,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       await start();
     } catch (first) {
       if (playToken !== quranPlayToken) return;
+      if (first?.name === 'AbortError' && quranAudio?.paused) throw lessonInterrupted();
       unlockTtsAudio();
       if (playToken !== quranPlayToken) return;
       // Unlock may swap the shared element to the silent WAV. Put this ayah back
@@ -4905,10 +4914,14 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       let watch = 0;
       const onEnded = () => finish();
       const onError = () => finish(new Error('quran audio error'));
+      const onPause = () => {
+        if (el.paused && !el.ended && !el.error) finish(lessonInterrupted());
+      };
       const finish = (err) => {
         if (settled) return;
         settled = true;
         clearInterval(watch);
+        el?.removeEventListener('pause', onPause);
         // Shared element: a newer clip may already own these handlers.
         // Only clear the ones this recitation installed.
         if (el && playToken === quranPlayToken && quranAudio === el) {
@@ -4939,6 +4952,8 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       }
       el.onended = onEnded;
       el.onerror = onError;
+      el.addEventListener('pause', onPause);
+      if (el.paused) onPause();
     });
   };
 
@@ -4957,6 +4972,12 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       return playToken;
     } catch (e) {
       if (playToken !== quranPlayToken) return null;
+      if (e?.name === 'AbortError') {
+        if (btn) btn.classList.remove('playing');
+        setQuranReciteStatus(null, '');
+        stopSpeaking();
+        return null;
+      }
       lastErr = e;
       console.warn('quran play:', url, e);
       if (quranAudio) {
@@ -5236,7 +5257,7 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
     if (String(first?.message || '') === 'audio stalled') throw first;
     // pause() before play() settles rejects play() with AbortError. It is
     // not an autoplay permission failure. Retrying here would restart a stopped clip.
-    if (first?.name === 'AbortError' && el.paused) throw new Error('lesson audio interrupted');
+    if (first?.name === 'AbortError' && el.paused) throw lessonInterrupted();
     const src = el.src;
     unlockTtsAudio();
     assertTtsSpeakToken(speakToken);
@@ -5298,7 +5319,7 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
         return;
       }
       // A queued pause from the previous shared src can arrive after play().
-      if (el.paused) finish(new Error('lesson audio interrupted'));
+      if (el.paused) finish(el.error ? new Error('audio error') : lessonInterrupted());
     };
     function onStall() {
       if (waitGen !== ttsPlaybackGen || settled) return;
@@ -5308,7 +5329,7 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
     }
     let stallTimer = setTimeout(onStall, 6000);
     if (el.ended) return finish();
-    if (el.paused) return finish(new Error('lesson audio interrupted'));
+    if (el.paused) return finish(el.error ? new Error('audio error') : lessonInterrupted());
     ttsActiveStallTimer = stallTimer;
     el.addEventListener('timeupdate', onTime);
     el.addEventListener('pause', onPause);
@@ -5723,7 +5744,7 @@ function speakQuestion({ fromTap = false } = {}) {
             });
             break;
           } catch (e) {
-            if (token !== hybridSpeechToken || currentSpeechQuestionId() !== askId) return;
+            if (e?.name === 'AbortError' || token !== hybridSpeechToken || currentSpeechQuestionId() !== askId) return;
             if (attempt === 2) throw new Error('question playback failed', { cause: e });
             forgetTtsMediaUrl(qProse, TTS_FISH_SPEED_QUESTION);
             await new Promise(r => setTimeout(r, 150 * (attempt + 1)));
@@ -5797,8 +5818,7 @@ function speakQuestion({ fromTap = false } = {}) {
                 }
                 played = true;
               } catch (e) {
-                if (e?.name === 'AbortError' && token !== hybridSpeechToken) return;
-                if (token !== hybridSpeechToken) return;
+                if (e?.name === 'AbortError' || token !== hybridSpeechToken) return;
                 if (attempt === 1) throw new Error('option playback failed', { cause: e });
                 if (seg.kind === 'tts') forgetTtsMediaUrl(seg.text, TTS_FISH_SPEED_ANSWER);
                 await new Promise((r) => setTimeout(r, 120));
