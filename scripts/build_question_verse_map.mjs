@@ -108,6 +108,8 @@ const KNOWN_SNIPPETS = {
 /** Manual overrides — verified Quran ayat per question. */
 const HADITH_ONLY_IDS = new Set(['f6687348-8da8-4773-bc22-ca1b1bfecd9d']);
 const MANUAL = {
+  "6f510ff6-25e8-0848-a982-09c25418cdcf": "16:120",
+  "7dcddf2f-9a9d-4812-94fd-6736035dd65e": "16:120",
   "78eb226a-d98c-ccfc-53bc-5d9fec362c70": "9:60",
   "d510b762-1fe3-2f22-dd1e-88163a00e52b": "103:1",
   '28aba9b7-8312-826c-21ed-ece8a4227029': '2:22',

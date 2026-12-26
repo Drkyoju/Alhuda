@@ -443,5 +443,5 @@ const runBankPlayback = async (dataset, name) => {
 };
 const bankStats = await runBankPlayback(raw,'bundle');
 assert.equal(bankStats.questions,Object.values(raw).flat().length);
-assert.equal(bankStats.uniqueVerses,39);
+assert.equal(bankStats.uniqueVerses,40);
 if (Object.values(DB).some(rows=>rows.length)) await runBankPlayback(DB,'database');
