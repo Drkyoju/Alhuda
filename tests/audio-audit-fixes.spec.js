@@ -179,13 +179,13 @@ test('quran recite button drops playing after ended', async ({ page }) => {
   expect(result.playingAfter).toBe(false);
 });
 
-test('tts wait resolves on pause instead of hanging', async ({ page }) => {
+test('tts pause interrupts the sequence instead of skipping to the next option', async ({ page }) => {
   await loadApp(page);
   const wav = silentWavUrl(8);
   const result = await page.evaluate(async (src) => {
     ttsAudio = useSharedPlayback(src);
     const token = hybridSpeechToken;
-    const p = playTtsElement(null, 1, null, token);
+    const p = playTtsElement(null, 1, null, token).then(() => 'ended', e => e.message);
     const started = Date.now();
     while (Date.now() - started < 3000) {
       if (ttsAudio && !ttsAudio.paused) break;
@@ -193,11 +193,12 @@ test('tts wait resolves on pause instead of hanging', async ({ page }) => {
     }
     const t0 = Date.now();
     try { ttsAudio.pause(); } catch { /* ignore */ }
-    await Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error('hung')), 1500))]);
-    return { ms: Date.now() - t0 };
+    const outcome = await Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error('hung')), 1500))]);
+    return { ms: Date.now() - t0, outcome };
   }, wav);
 
   expect(result.ms).toBeLessThan(1500);
+  expect(result.outcome).toBe('lesson audio interrupted');
 });
 
 test('login stays unlocked and Fish fasih voice is locked', async ({ page }) => {
@@ -228,4 +229,25 @@ test('live-only example ids have speech map rows', async ({ page }) => {
   for (const row of rows) {
     expect(row.has, row.id).toBe(true);
   }
+});
+
+test('pausing recitation cancels later verses and never changes source to retry', async ({page}) => {
+  await loadApp(page);
+  const result = await page.evaluate(async src => {
+    const requested = [];
+    getQuranRecitationUrls = key => { requested.push(key); return [src,src]; };
+    const btn = document.createElement('button');
+    const token = hybridSpeechToken;
+    const playing = playQuranSequence(['74:1','74:2'],btn,{speakToken:token});
+    const started = Date.now();
+    while (!quranAudio?.onended && Date.now() - started < 3000) {
+      await new Promise(resolve=>setTimeout(resolve,15));
+    }
+    if (!quranAudio?.onended || quranAudio.paused) throw new Error('recitation did not start');
+    const rate = quranAudio.playbackRate;
+    quranAudio.pause();
+    const completed = await Promise.race([playing,new Promise((_,reject)=>setTimeout(()=>reject(new Error('pause timed out')),1500))]);
+    return {requested,rate,completed,cancelled:hybridSpeechToken !== token,playing:btn.classList.contains('playing')};
+  },silentWavUrl(5));
+  expect(result).toEqual({requested:['74:1'],rate:1,completed:false,cancelled:true,playing:false});
 });

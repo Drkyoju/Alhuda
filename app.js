@@ -1048,6 +1048,15 @@ function updateLevelLockUI() {
 function updateStartButtonLabel() {
   const btn = document.getElementById('btn-start-game');
   if (!btn) return;
+  if (state.useManualRange) {
+    const from = Number(document.getElementById('q-from-input')?.value);
+    const to = Number(document.getElementById('q-to-input')?.value);
+    if (from > 0 && to >= from) {
+      const n = to - from + 1;
+      btn.textContent = n === 1 ? 'ابدأ سؤالًا واحدًا 🎮' : 'ابدأ ' + arabicNum(n) + ' سؤالًا 🎮';
+      return;
+    }
+  }
   if (!LEVEL_FLOW.includes(state.level)) {
     btn.textContent = 'ابدأ اللعبة 🎮';
     return;
@@ -1354,6 +1363,7 @@ function updateQuestionRangeUI() {
 function onRangeInputChange() {
   state.useManualRange = true;
   updateQuestionRangeUI();
+  updateStartButtonLabel();
 }
 
 
@@ -1827,7 +1837,7 @@ function toggleSound() {
 const TTS_FISH_VOICE = '7f6ed586aa064506b2d1a5ab0d071727';
 let TTS_VOICE = TTS_FISH_VOICE;
 /** Bump when the lesson voice changes so IndexedDB does not replay the previous voice. */
-const TTS_CACHE_VER = 'v87';
+const TTS_CACHE_VER = 'v88';
 /**
  * Lesson Fish and Hudhaify play on one HTML media element.
  * A Web Audio gain stage (createMediaElementSource) took the sound off that
@@ -2240,6 +2250,14 @@ function ttsAbortError() {
   return new DOMException('Aborted', 'AbortError');
 }
 
+// A user or the OS can pause the shared element without changing the quiz
+// token. Never turn that pause into a retry or advance to another segment.
+function lessonInterrupted() {
+  const err = new Error('lesson audio interrupted');
+  err.name = 'AbortError';
+  return err;
+}
+
 /**
  * Join an in-flight prefetch BUT honor the caller's abort signal.
  * Previous bug: kick used signal=undefined, speak joined the same promise and
@@ -2532,7 +2550,17 @@ function hasBareArabicWords(text) {
 /** Single TTS text pipeline — prefetch and playback MUST share this or cache misses.
  *  Policy: full harakat + iʿrāb on normal lesson text; hadith kept as curated; ayahs never
  *  go through here (Hudhaify only via buildSpeechPlan). Spoken bare stems ≡ display. */
+function isPointedProse(text) {
+  return !!window.AlhudaLessons && !/[﴿﴾「」]/.test(text)
+    && window.AlhudaLessons.pointed(text) && !fieldHasEmbeddedAyah(text);
+}
+
 function prepareTtsPayload(text) {
+  const reviewed = window.AlhudaLessons?.speech(text);
+  if (reviewed) return reviewed;
+  // A fully pointed field is already the same string displayed on the card.
+  // Only expand the blessing and separate punctuation, never re-inflect a whole field.
+  if (isPointedProse(text)) return window.AlhudaLessons.spoken(text);
   const cleaned = normalizeQuotedLessonStemForSpeech(
     String(text || '')
       .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u26FF\u2700-\u27BF]/gu, '')
@@ -3174,6 +3202,8 @@ function scrubSpeechDiacriticsNoise(text) {
  *  Keep case-aware اللَّهُ/ِ/َ — collapsing to bare الله broke baked Yousef keys and fell
  *  through to browser SpeechSynthesis (wrong voice, «اللاه»). */
 function sanitizeTtsText(text) {
+  const reviewed = window.AlhudaLessons?.speech(text);
+  if (reviewed) return reviewed;
   return verifiedSpeechPayload(scrubFakeAllahSpellings(
     scrubSpeechDiacriticsNoise(
       (text || '')
@@ -3357,6 +3387,9 @@ function getSortedManualSpeech() {
 }
 
 function ensureSpeechMapsLoaded() {
+  if (!window.SPEECH_MAPS_FULL && Object.keys(window.SPEECH_BY_QUESTION_ID || {}).length > 200) {
+    window.SPEECH_MAPS_FULL = true;
+  }
   if (typeof window !== 'undefined' && window.SPEECH_MAPS_FULL) return Promise.resolve();
   if (_speechMapsPromise) return _speechMapsPromise;
   _speechMapsPromise = (async () => {
@@ -3370,6 +3403,7 @@ function ensureSpeechMapsLoaded() {
       await loadSpeechScript(`speech-diacritics-map.js?v=${ver}`, 'speech-maps-full');
       const n = Object.keys(window.SPEECH_BY_QUESTION_ID || {}).length;
       if (n > 200) window.SPEECH_MAPS_FULL = true;
+      else _speechMapsPromise = null;
     }
   })();
   return _speechMapsPromise;
@@ -3402,7 +3436,7 @@ function loadSpeechScript(src, marker) {
     // data-speech-maps-core style
     s.setAttribute(`data-${marker}`, '1');
     s.onload = () => resolve();
-    s.onerror = () => resolve();
+    s.onerror = () => { s.remove(); _speechMapsPromise = null; resolve(); };
     document.head.appendChild(s);
   });
 }
@@ -3511,6 +3545,8 @@ function speechMatchesDisplay(spoken, displayed) {
 // Reviewed pronunciation-only fields: preserve consonants and wording; do not
 // infer unrelated grammar. Exact phrase guard also protects startup before maps load.
 const VERIFIED_LESSON_PRONUNCIATION = {
+  "e62798c1-f97f-4ca7-926e-f3ab931b6b80": { "a0": "ثَمَانُونَ يَوْمًا" },
+  "c0cbca1e-37ae-41a7-b752-4062ec19577d": { "a0": "الثَّيِّبُ الزَّانِي، وَالنَّفْسُ بِالنَّفْسِ، وَالتَّارِكُ لِدِينِهِ الْمُفَارِقُ لِلْجَمَاعَةِ" },
   "cdcf1909-c177-465a-8192-c6ba6fd2bdd7": {
     "q": "مَا هُوَ الشِّرْكُ الْأَصْغَرُ الَّذِي خَشِيَهُ النَّبِيُّ عَلَى أُمَّتِهِ أَكْثَرَ مِنَ الْمَسِيحِ الدَّجَّالِ؟"
   },
@@ -3536,7 +3572,7 @@ const VERIFIED_LESSON_PRONUNCIATION = {
   }
 };
 function verifiedLessonPronunciation(q, field, raw) {
-  const text = VERIFIED_LESSON_PRONUNCIATION[q?.id]?.[field];
+  const text = VERIFIED_LESSON_PRONUNCIATION[q?.bankId]?.[field] || VERIFIED_LESSON_PRONUNCIATION[q?.id]?.[field];
   return text && speechMatchesDisplay(text, raw) ? text : '';
 }
 function verifiedSpeechPayload(text) {
@@ -3552,10 +3588,12 @@ function verifiedSpeechPayload(text) {
 }
 
 function speechTextFor(q, field, raw) {
+  if (window.AlhudaLessons?.speech(raw)) return raw;
   const exact = verifiedLessonPronunciation(q, field, raw);
   if (exact) return exact;
   const byId = (typeof window !== 'undefined' && window.SPEECH_BY_QUESTION_ID) || {};
-  const hit = q?.id && byId[q.id]?.[field];
+  const hit = q?.id && [byId[q.bankId]?.[field], byId[q.id]?.[field]]
+    .find(text => text && (!raw || speechMatchesDisplay(text, raw)));
   const original = String(raw || '').trim();
   // Reject wrong map rows (different wording than on-screen text).
   let base = String(hit || '').trim();
@@ -3581,6 +3619,8 @@ let ttsAbort = null;
 let ttsObjectUrl = null;
 
 function stripForSpeech(text) {
+  const reviewed = window.AlhudaLessons?.speech(text);
+  if (reviewed) return reviewed;
   const cleaned = (text || '')
     .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u26FF\u2700-\u27BF]/gu, '')
     .replace(/\s+/g, ' ')
@@ -3632,6 +3672,8 @@ function stripKnownAyahSnippetsForSpeech(text) {
  * Strips ﴿﴾ and known ayah snippets when Hudhaify will recite (never Hamed-speak ayah body).
  */
 function prepareQuestionFishProse(q, questionText) {
+  const reviewed = window.AlhudaLessons?.speech(questionText || q?.q);
+  if (reviewed) return reviewed; // standalone prose, never an ayah
   const src = String(questionText || q?.q || '');
   const qProseRaw = src
     .replace(/﴿[^﴾]*﴾/g, ' ')
@@ -3857,7 +3899,11 @@ function fieldHasEmbeddedAyah(text) {
 function speechPart(q, field, raw) {
   const original = String(raw || '').trim();
   if (!original) return '';
-  return speechTextFor(q, field, original);
+  const text = speechTextFor(q, field, original);
+  // A dictionary entry may add vowels, never a definite article or another word.
+  if (!speechMatchesDisplay(text, original)) return original;
+  if (window.AlhudaLessons?.speech(text) || verifiedLessonPronunciation(q, field, original)) return text;
+  return normalizeArabicDisplayMarks(text);
 }
 
 /** Question text and options as SEPARATE strings so speakQuestion can play:
@@ -3906,6 +3952,9 @@ function buildQuestionSpeechText(q) {
  * feedback panel pronounce answers and explanations with correct harakat.
  */
 function diacritizeFieldText(q, rawText) {
+  if (window.AlhudaLessons?.speech(rawText)) return rawText;
+  const option = q?.a?.findIndex(v => speechMatchesDisplay(v, rawText));
+  if (option >= 0) return speechPart(q, 'a' + option, q.a[option]);
   const raw = String(rawText || '').replace(/^«|»$/g, '').trim();
   if (!raw) return '';
   const fields = (typeof window !== 'undefined' && window.SPEECH_BY_QUESTION_ID?.[q?.id]) || {};
@@ -3963,26 +4012,8 @@ function buildFeedbackSpeechPlan(q, wrongText) {
   }
   if (!verseKey) return keepOneFeedbackQuran(plan);
 
-  let citeBody = (typeof getBookQuoteOnly === 'function' ? getBookQuoteOnly(q) : '')
-    || (typeof getCitationBodyText === 'function' ? getCitationBodyText(q) : '')
-    || '';
-  if (citeBody && (isAnswerPrefixedQuote(citeBody) || isGarbageCitation(String(citeBody).replace(/^«|»$/g, '')))) {
-    citeBody = '';
-  }
-  const quoteIsAyah = typeof citationLooksLikeAyah === 'function'
-    ? citationLooksLikeAyah(citeBody, verseKey)
-    : false;
-  // Book prose / hadith under الاستشهاد → silent (no Fish TTS).
-  if (isHadithPassage(citeBody) || (citeBody && !quoteIsAyah && !fieldHasEmbeddedAyah(citeBody))) {
-    return keepOneFeedbackQuran(plan);
-  }
-  // Always enqueue the mapped cite; keepOneFeedbackQuran then keeps a single
-  // recitation, preferring the ayah after «الإجابة الصحيحة» (correct option or cite)
-  // so a wrong-answer ayah cannot suppress the evidence verse.
-  if (quoteIsAyah || fieldHasEmbeddedAyah(citeBody) || !citeBody) {
-    plan.push({ type: 'quran', verseKey });
-  }
-  return keepOneFeedbackQuran(plan);
+  // The evidence on the answer card always belongs to this question, not a distractor.
+  return [...plan.filter(s => s.type !== 'quran'), { type: 'quran', verseKey }];
 }
 
 /** Feedback recites Hudhaify at most once. Prefer the correct-answer ayah over a mapped cite. */
@@ -4030,7 +4061,7 @@ function shouldReciteHudhaifyForQuestion(q, questionText = '') {
   if (!verseKey) return false;
   const map = (typeof window !== 'undefined' && window.QUESTION_VERSE_MAP) || {};
   // Explicit map entry = intentional ayah link → always recite.
-  if (map[q.id]) return true;
+  if (map[q.id] || map[q.bankId]) return true;
   const cite = (typeof getCitationBodyText === 'function' ? getCitationBodyText(q) : '') || String(q?.quote || '');
   const qBlob = `${questionText || q.q || ''} ${cite}`;
   // Any ayah marker / snippet / resolvable key in the question → Hudhaify.
@@ -4053,15 +4084,10 @@ function shouldReciteHudhaifyForQuestion(q, questionText = '') {
 
 async function speakFeedbackOnce(q, wrongText, btn) {
   if (!q) return;
-  // Don't block feedback audio on full map load — core map is enough.
-  if (typeof window === 'undefined' || !window.SPEECH_BY_QUESTION_ID) {
-    await Promise.race([
-      ensureSpeechMapsLoaded(),
-      new Promise((r) => setTimeout(r, 80)),
-    ]);
-  }
   stopSpeaking();
   const token = hybridSpeechToken;
+  await ensureFullSpeechMapsForVoice();
+  if (token !== hybridSpeechToken || q.id !== currentSpeechQuestionId()) return;
   if (btn) btn.classList.add('speaking');
   try {
     const plan = buildFeedbackSpeechPlan(q, wrongText);
@@ -4099,7 +4125,7 @@ async function speakFeedbackOnce(q, wrongText, btn) {
     }
   } finally {
     if (token === hybridSpeechToken && btn) btn.classList.remove('speaking');
-    clearTtsAudio();
+    if (token === hybridSpeechToken) clearTtsAudio();
   }
 }
 
@@ -4167,8 +4193,8 @@ function getQuranReciteAria() {
   return `استمع لتلاوة الآية — ${getActiveQuranReciter().label}`;
 }
 const QURAN_RECITER_BITRATE = 64;
-/** Faster than natural pace so تلاوة finishes sooner without sounding rushed. */
-const QURAN_PLAYBACK_RATE = 1.28;
+/** Preserve the reciter’s original pace and pauses. */
+const QURAN_PLAYBACK_RATE = 1.0;
 /**
  * Client playbackRate — keep 1.0; Azure SSML (+8%/+12%) owns pace (no Fish EQ).
  */
@@ -4238,7 +4264,7 @@ function getQuestionVerseKey(questionId) {
 /** Prefer mapped verse, else first sync key found in question content. */
 function getPrimaryVerseKeyForQuestion(q) {
   if (!q || q.id === 'f6687348-8da8-4773-bc22-ca1b1bfecd9d') return null;
-  return getVerifiedQuranSpan(q)?.keys[0] || getQuestionVerseKey(q.id) || findVerseKeysSync(getQuestionContentBlob(q))[0] || null;
+  return getVerifiedQuranSpan(q)?.keys[0] || getQuestionVerseKey(q.id) || getQuestionVerseKey(q.bankId) || findVerseKeysSync(getQuestionContentBlob(q))[0] || null;
 }
 
 const ayahTextCache = new Map();
@@ -4246,6 +4272,8 @@ const ayahTextCache = new Map();
 /** Longest local snippet known for a verse key (offline fallback). */
 function getLocalAyahSnippet(verseKey) {
   if (!verseKey) return '';
+  const canonical = getCanonicalAyahDisplay(verseKey);
+  if (canonical) return canonical;
   const knownSpan = VERIFIED_QURAN_SPANS.find(span => span.keys.includes(verseKey));
   if (knownSpan) return knownSpan.text.split(' ۝ ')[knownSpan.keys.indexOf(verseKey)];
   const map = (typeof window !== 'undefined' && window.AYAH_SNIPPET_MAP) || {};
@@ -4257,23 +4285,15 @@ function getLocalAyahSnippet(verseKey) {
 }
 
 function formatAyahDisplay(text) {
-  const t = normalizeArabicDisplayMarks(String(text || '').trim());
+  // Quran text must not pass through lesson i'rab, substitutions or NFC.
+  const t = String(text || '').trim();
   if (!t) return '';
   if (/^[﴿]/.test(t)) return t;
   return `﴿ ${t} ﴾`;
 }
 
-/** Clean NFC ayah (avoid Quran.com uthmani maddah stacks that overlap on iOS). */
-const CANONICAL_AYAH_DISPLAY = {
-  '108:2': 'فَصَلِّ لِرَبِّكَ وَانْحَرْ',
-  '76:7': 'يُوفُونَ بِالنَّذْرِ وَيَخَافُونَ يَوْمًا كَانَ شَرُّهُ مُسْتَطِيرًا',
-  '74:1': 'يَا أَيُّهَا الْمُدَّثِّرُ',
-  '96:1': 'اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ',
-  '9:60': 'إِنَّمَا الصَّدَقَاتُ لِلْفُقَرَاءِ وَالْمَسَاكِينِ وَالْعَامِلِينَ عَلَيْهَا وَالْمُؤَلَّفَةِ قُلُوبُهُمْ وَفِي الرِّقَابِ وَالْغَارِمِينَ وَفِي سَبِيلِ اللَّهِ وَابْنِ السَّبِيلِ فَرِيضَةً مِنَ اللَّهِ وَاللَّهُ عَلِيمٌ حَكِيمٌ',
-};
-
 function getCanonicalAyahDisplay(verseKey) {
-  return CANONICAL_AYAH_DISPLAY[verseKey] || '';
+  return window.LESSON_VERSES?.[verseKey] || '';
 }
 
 /** Asking «من سورة:» — do not paste the verse (leaks المدثر). */
@@ -4294,6 +4314,8 @@ function compactAyahForQuestion(text, maxLen = 110) {
 /** Uthmani ayah text for a verse key (cached; local snippet fallback). */
 async function fetchAyahUthmani(verseKey) {
   if (!verseKey) return '';
+  const canonical = getCanonicalAyahDisplay(verseKey);
+  if (canonical) return canonical;
   if (ayahTextCache.has(verseKey)) return ayahTextCache.get(verseKey);
   const local = getLocalAyahSnippet(verseKey);
   try {
@@ -4303,7 +4325,7 @@ async function fetchAyahUthmani(verseKey) {
     );
     if (res.ok) {
       const data = await res.json();
-      const text = data?.verses?.[0]?.text_uthmani || '';
+      const text = data?.verses?.find(v => v.verse_key === verseKey)?.text_uthmani || '';
       if (text) {
         ayahTextCache.set(verseKey, text);
         return text;
@@ -4330,8 +4352,13 @@ function buildQuranAyahBlockHtml(verseKey, { withButton = true, id = '', compact
   );
 }
 
+// A container is reused as students advance; an earlier response must not repaint it.
+const ayahRequests = new WeakMap();
 async function fillAyahTextElements(root, verseKey, { preferSnippet = false, compact = false } = {}) {
-  if (!root || !verseKey) return;
+  if (!root) return;
+  const request = {};
+  ayahRequests.set(root, request);
+  if (!verseKey) return;
   const canonical = getCanonicalAyahDisplay(verseKey);
   const local = getLocalAyahSnippet(verseKey);
   let text = canonical || '';
@@ -4341,7 +4368,7 @@ async function fillAyahTextElements(root, verseKey, { preferSnippet = false, com
     text = await fetchAyahUthmani(verseKey);
     if (!text && local) text = local;
   }
-  if (!text) return;
+  if (!text || ayahRequests.get(root) !== request) return;
   const display = compact ? compactAyahForQuestion(text) : formatAyahDisplay(text);
   const targets = [];
   if (root.matches?.('[data-ayah-text]')) targets.push(root);
@@ -4469,7 +4496,13 @@ function prefetchUpcomingQuran(fromIdx = state.idx) {
   for (const q of slice) prefetchQuranForQuestion(q);
 }
 
+function currentSpeechQuestionId() {
+  const reviewing = document.getElementById('review-screen')?.classList?.contains('active');
+  return reviewing ? state.wrongLog?.[state.reviewIdx]?.q?.id : state.questions?.[state.idx]?.id;
+}
+
 function setQuranReciteStatus(q, status) {
+  if (q && q.id !== currentSpeechQuestionId()) return;
   const roots = [
     document.getElementById('quran-recite-slot'),
     document.getElementById('feedback'),
@@ -4527,6 +4560,7 @@ function extractAyahSnippets(text) {
  * A long lesson sentence that only mentions an ayah stays on the lesson voice.
  */
 function ayahVerseKeyForOption(text) {
+  if (window.AlhudaLessons?.speech(text)) return null;
   const raw = String(text || '').trim();
   if (!raw) return null;
   const map = (typeof window !== 'undefined' && window.AYAH_SNIPPET_MAP) || {};
@@ -4774,7 +4808,7 @@ async function searchVerseKey(snippet) {
 
 async function resolveVerseKeyForQuestion(q) {
   if (q?.id === 'f6687348-8da8-4773-bc22-ca1b1bfecd9d') return null;
-  const mapped = getVerifiedQuranSpan(q)?.keys[0] || getQuestionVerseKey(q?.id);
+  const mapped = getPrimaryVerseKeyForQuestion(q);
   if (mapped) return mapped;
   const keys = await resolveAllVerseKeysForQuestion(q);
   return keys[0] || null;
@@ -4791,6 +4825,11 @@ function stopQuranAudio() {
   quranAudio.pause();
   quranAudio = null;
   document.querySelectorAll('.quran-recite-btn.playing').forEach((b) => b.classList.remove('playing'));
+}
+
+function quranSourceLink(key) {
+  if (!getCanonicalAyahDisplay(key)) return '';
+  return ' <a href="https://tanzil.net/" target="_blank" rel="noopener noreferrer" class="book-cite-meta">نصّ الآيات من تنزيل</a>';
 }
 
 function buildQuranReciteButtonHtml(span = null) {
@@ -4833,10 +4872,20 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
     quranAudio.preload = 'auto';
     quranAudio.playbackRate = QURAN_PLAYBACK_RATE;
     quranAudio.preservesPitch = true;
+    // Bound both startup and mid-stream stalls so another Hudhaify source can be tried.
+    const start = async () => {
+      let timer;
+      try {
+        await Promise.race([quranAudio.play(), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('quran start timeout')), 12000);
+        })]);
+      } finally { clearTimeout(timer); }
+    };
     try {
-      await quranAudio.play();
+      await start();
     } catch (first) {
       if (playToken !== quranPlayToken) return;
+      if (first?.name === 'AbortError' && quranAudio?.paused) throw lessonInterrupted();
       unlockTtsAudio();
       if (playToken !== quranPlayToken) return;
       // Unlock may swap the shared element to the silent WAV. Put this ayah back
@@ -4848,7 +4897,7 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
         quranAudio.preservesPitch = true;
       }
       try {
-        await quranAudio.play();
+        await start();
       } catch (second) {
         const msg = String(second?.name || first?.name || '');
         if (/NotAllowedError|not allowed|user.*gesture/i.test(msg)) {
@@ -4865,10 +4914,14 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       let watch = 0;
       const onEnded = () => finish();
       const onError = () => finish(new Error('quran audio error'));
+      const onPause = () => {
+        if (el.paused && !el.ended && !el.error) finish(lessonInterrupted());
+      };
       const finish = (err) => {
         if (settled) return;
         settled = true;
         clearInterval(watch);
+        el?.removeEventListener('pause', onPause);
         // Shared element: a newer clip may already own these handlers.
         // Only clear the ones this recitation installed.
         if (el && playToken === quranPlayToken && quranAudio === el) {
@@ -4882,15 +4935,25 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
         if (err) reject(err);
         else resolve();
       };
+      let lastPosition = el?.currentTime;
+      let lastProgress = Date.now();
       watch = setInterval(() => {
-        if (playToken !== quranPlayToken) finish();
+        if (playToken !== quranPlayToken || el?.ended) return finish();
+        if (el.currentTime !== lastPosition) {
+          lastProgress = Date.now();
+          lastPosition = el.currentTime;
+        } else if (Date.now() - lastProgress > 12000) {
+          finish(new Error('quran audio stalled'));
+        }
       }, 120);
-      if (!el) {
+      if (!el || el.ended) {
         finish();
         return;
       }
       el.onended = onEnded;
       el.onerror = onError;
+      el.addEventListener('pause', onPause);
+      if (el.paused) onPause();
     });
   };
 
@@ -4909,6 +4972,12 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
       return playToken;
     } catch (e) {
       if (playToken !== quranPlayToken) return null;
+      if (e?.name === 'AbortError') {
+        if (btn) btn.classList.remove('playing');
+        setQuranReciteStatus(null, '');
+        stopSpeaking();
+        return null;
+      }
       lastErr = e;
       console.warn('quran play:', url, e);
       if (quranAudio) {
@@ -5049,6 +5118,8 @@ function updateQuranReciteSlot(q) {
     qText.insertAdjacentElement('afterend', inline);
   }
 
+  if (inline) ayahRequests.delete(inline);
+  ayahRequests.delete(slot);
   const verseKey = getPrimaryVerseKeyForQuestion(q);
   const main = document.querySelector('#game .q-main');
   if (!verseKey || !shouldReciteHudhaifyForQuestion(q) || questionStemAsksSurahName(q)) {
@@ -5184,7 +5255,14 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
   } catch (first) {
     assertTtsSpeakToken(speakToken);
     if (String(first?.message || '') === 'audio stalled') throw first;
+    // pause() before play() settles rejects play() with AbortError. It is
+    // not an autoplay permission failure. Retrying here would restart a stopped clip.
+    if (first?.name === 'AbortError' && el.paused) throw lessonInterrupted();
+    const src = el.src;
     unlockTtsAudio();
+    assertTtsSpeakToken(speakToken);
+    if (ttsAudio !== el) throw ttsAbortError();
+    if (src && !sameMediaSrc(el.src, src)) el.src = src;
     try {
       await el.play();
     } catch (second) {
@@ -5209,8 +5287,13 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
     }
     const waitGen = ttsPlaybackGen;
     let settled = false;
+    let lastPosition = el.currentTime;
     const onTime = () => {
-      if (el.currentTime > 0.05) clearStallTimerOnly();
+      if (lastPosition === el.currentTime || waitGen !== ttsPlaybackGen) return;
+      lastPosition = el.currentTime;
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(onStall, 12000);
+      ttsActiveStallTimer = stallTimer;
     };
     const clearStallTimerOnly = () => {
       if (stallTimer) clearTimeout(stallTimer);
@@ -5235,18 +5318,18 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
         finish(ttsAbortError());
         return;
       }
-      // External pause() — do not hang until the 6s stall timer.
-      finish();
+      // A queued pause from the previous shared src can arrive after play().
+      if (el.paused) finish(el.error ? new Error('audio error') : lessonInterrupted());
     };
-    let stallTimer = setTimeout(() => {
-      if (waitGen !== ttsPlaybackGen) return;
-      if (el.currentTime > 0.05) {
-        clearStallTimerOnly();
-        return;
-      }
+    function onStall() {
+      if (waitGen !== ttsPlaybackGen || settled) return;
+      if (el.ended) return finish();
       finish(new Error('audio stalled'));
       try { el.pause(); } catch { /* ignore */ }
-    }, 6000);
+    }
+    let stallTimer = setTimeout(onStall, 6000);
+    if (el.ended) return finish();
+    if (el.paused) return finish(el.error ? new Error('audio error') : lessonInterrupted());
     ttsActiveStallTimer = stallTimer;
     el.addEventListener('timeupdate', onTime);
     el.addEventListener('pause', onPause);
@@ -5270,7 +5353,7 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
   const myToken = speakToken ?? hybridSpeechToken;
   const assertLive = () => {
     assertTtsSpeakToken(myToken);
-    if (expectQuestionId != null && state.questions?.[state.idx]?.id !== expectQuestionId) {
+    if (expectQuestionId != null && currentSpeechQuestionId() !== expectQuestionId) {
       throw ttsAbortError();
     }
   };
@@ -5392,7 +5475,7 @@ async function speakTtsSegment(text, btn, {
   if (!clean) return;
   const myToken = speakToken ?? hybridSpeechToken;
   assertTtsSpeakToken(myToken);
-  if (expectQuestionId != null && state.questions?.[state.idx]?.id !== expectQuestionId) {
+  if (expectQuestionId != null && currentSpeechQuestionId() !== expectQuestionId) {
     throw ttsAbortError();
   }
   try {
@@ -5407,11 +5490,11 @@ async function speakTtsSegment(text, btn, {
       if (e.name === 'AbortError') throw e;
       // Do NOT fall back to browser SpeechSynthesis — it is a different voice
       // and commonly mispronounces الله. Soft-fail instead of wrong audio.
-      clearTtsAudio(keepBtnState ? null : btn);
+      if (myToken === hybridSpeechToken) clearTtsAudio(keepBtnState ? null : btn);
       throw e;
     }
   } finally {
-    if (clearAfter) clearTtsAudio(keepBtnState ? null : btn);
+    if (clearAfter && myToken === hybridSpeechToken) clearTtsAudio(keepBtnState ? null : btn);
   }
 }
 
@@ -5607,9 +5690,9 @@ function speakQuestion({ fromTap = false } = {}) {
   const token = hybridSpeechToken;
   unlockTtsAudio();
   setVoiceState(true, 'جاري تشغيل الصوت');
-  void (async () => {
+  return (async () => {
     try {
-      void ensureSpeechMapsLoaded();
+      await ensureFullSpeechMapsForVoice();
       // Only wait briefly if FISH_VOICE_ID not yet applied (avoids fish-live 400).
       if (!isFishVoiceIdClient(TTS_VOICE)) {
         await Promise.race([
@@ -5623,6 +5706,8 @@ function speakQuestion({ fromTap = false } = {}) {
 
       const { questionText, optionList } = buildQuestionSpeechParts(q);
       const opts = optionList || [];
+      const expectedOptions = q.type === 'mc' ? q.a.length : 2;
+      if (opts.length !== expectedOptions) throw new Error('incomplete option list');
       const verseKey = getPrimaryVerseKeyForQuestion(q);
 
       if (verseKey) void fetchQuranAudioObjectUrl(verseKey).catch(() => {});
@@ -5649,58 +5734,21 @@ function speakQuestion({ fromTap = false } = {}) {
         // 1) Question prose — identical pipeline to kickCurrentQuestionTts (shared cache key).
         // Guard: speakToken + askId so a slow fetch from a prior question NEVER plays here.
         const qProse = prepareQuestionFishProse(q, questionText);
-        if (qProse) {
-          for (let attempt = 0; attempt < 3; attempt++) {
-            if (token !== hybridSpeechToken || state.idx !== askIdx) return;
-            if (state.questions[state.idx]?.id !== askId) return;
-            try {
-              await speakTtsSegment(qProse, btn, {
-                clearAfter: false,
-                alreadyPrepared: true,
-                fishSpeed: TTS_FISH_SPEED_QUESTION,
-                onStarted: warmAnswersAndNext,
-                speakToken: token,
-                expectQuestionId: askId,
-              });
-              break;
-            } catch (e) {
-              if (e?.name === 'AbortError') {
-                if (token !== hybridSpeechToken) return;
-                if (state.questions?.[state.idx]?.id !== askId) return;
-                await new Promise((r) => setTimeout(r, 50));
-                continue;
-              }
-              console.warn('question tts:', e);
-              if (attempt === 2) {
-                // Last resort: still never Fish-speak ayah wording (Hudhaify owns that).
-                try {
-                  const raw = prepareQuestionFishProse(q, String(q.q || '').trim());
-                  if (raw && raw !== qProse) {
-                    if (token !== hybridSpeechToken || state.questions[state.idx]?.id !== askId) return;
-                    await speakTtsSegment(raw, btn, {
-                      clearAfter: false,
-                      alreadyPrepared: true,
-                      fishSpeed: TTS_FISH_SPEED_QUESTION,
-                      onStarted: warmAnswersAndNext,
-                      speakToken: token,
-                      expectQuestionId: askId,
-                    });
-                  } else if (!String(e?.message || '').includes('baked miss')) {
-                    toastTtsFail();
-                  }
-                } catch (e2) {
-                  if (e2?.name !== 'AbortError' && !String(e2?.message || '').includes('baked miss')) {
-                    toastTtsFail();
-                  }
-                }
-              } else {
-                await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
-              }
-            }
+        if (!qProse) throw new Error('missing question audio text');
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (token !== hybridSpeechToken || state.idx !== askIdx || currentSpeechQuestionId() !== askId) return;
+          try {
+            await speakTtsSegment(qProse, btn, {
+              clearAfter: false, alreadyPrepared: true, fishSpeed: TTS_FISH_SPEED_QUESTION,
+              onStarted: warmAnswersAndNext, speakToken: token, expectQuestionId: askId,
+            });
+            break;
+          } catch (e) {
+            if (e?.name === 'AbortError' || token !== hybridSpeechToken || currentSpeechQuestionId() !== askId) return;
+            if (attempt === 2) throw new Error('question playback failed', { cause: e });
+            forgetTtsMediaUrl(qProse, TTS_FISH_SPEED_QUESTION);
+            await new Promise(r => setTimeout(r, 150 * (attempt + 1)));
           }
-        } else {
-          // Ayah-only / empty Fish prose — still warm answers during Hudhaify.
-          warmAnswersAndNext();
         }
         if (token !== hybridSpeechToken || state.idx !== askIdx) return;
         // Ensure warm fired even if play() path skipped onStarted somehow.
@@ -5709,7 +5757,11 @@ function speakQuestion({ fromTap = false } = {}) {
         // 2) Ayah — sync key only (never hang on network verse search).
         const verseKeyForRecite = getPrimaryVerseKeyForQuestion(q);
         if (verseKeyForRecite && shouldReciteHudhaifyForQuestion(q, questionText || q.q) && !questionStemAsksSurahName(q)) {
-          await playQuranSequence(getQuestionQuranKeys(q, verseKeyForRecite), btn, { speakToken: token });
+          const complete = await playQuranSequence(getQuestionQuranKeys(q, verseKeyForRecite), btn, { speakToken: token });
+          if (!complete) {
+            if (token !== hybridSpeechToken) return;
+            throw new Error('incomplete recitation');
+          }
         }
         if (token !== hybridSpeechToken || state.idx !== askIdx) return;
         await waitForQuranIdle();
@@ -5719,8 +5771,8 @@ function speakQuestion({ fromTap = false } = {}) {
         // Citations belong in the feedback panel only (spoken≡displayed).
 
         // Answers — every visible option, Fish-faster, back-to-back (tiny gap only).
-        // A question-mic tap reads the question only. Options have their own microphone.
-        if (opts.length && voiceReadAnswers && !fromTap) {
+        // Replay follows the same sequence. The options mic remains available separately.
+        if (opts.length && voiceReadAnswers) {
           const prepared = [];
           for (const opt of opts) {
             const ayahKey = ayahVerseKeyForOption(opt);
@@ -5730,7 +5782,8 @@ function speakQuestion({ fromTap = false } = {}) {
               continue;
             }
             const oClean = prepareTtsPayload(opt) || stripForSpeech(String(opt || '').trim());
-            if (oClean) prepared.push({ kind: 'tts', text: oClean });
+            if (!oClean) throw new Error('missing option audio text');
+            prepared.push({ kind: 'tts', text: oClean });
           }
           // Kick any still-missing option fetches before the chain (parallel).
           for (const seg of prepared) {
@@ -5750,7 +5803,9 @@ function speakQuestion({ fromTap = false } = {}) {
               if (token !== hybridSpeechToken || state.idx !== askIdx) return;
               try {
                 if (seg.kind === 'quran') {
-                  await awaitHudhaifyThenContinue(seg.verseKey, btn, { interruptAll: false });
+                  if (!await playQuranSequence([seg.verseKey], btn, { speakToken: token })) {
+                    throw new Error('incomplete recitation');
+                  }
                 } else {
                   await speakTtsSegment(seg.text, btn, {
                     clearAfter: false,
@@ -5763,9 +5818,10 @@ function speakQuestion({ fromTap = false } = {}) {
                 }
                 played = true;
               } catch (e) {
-                if (e?.name === 'AbortError' && token !== hybridSpeechToken) return;
-                if (attempt === 0) await new Promise((r) => setTimeout(r, 120));
-                else console.warn('option speech miss:', e?.message || e);
+                if (e?.name === 'AbortError' || token !== hybridSpeechToken) return;
+                if (attempt === 1) throw new Error('option playback failed', { cause: e });
+                if (seg.kind === 'tts') forgetTtsMediaUrl(seg.text, TTS_FISH_SPEED_ANSWER);
+                await new Promise((r) => setTimeout(r, 120));
               }
             }
             if (played && TTS_ANSWER_GAP_MS > 0 && i < prepared.length - 1) {
@@ -5777,15 +5833,16 @@ function speakQuestion({ fromTap = false } = {}) {
       } finally {
         if (token === hybridSpeechToken && btn) btn.classList.remove('speaking');
         if (token === hybridSpeechToken) clearTtsAudio();
-      if (token === hybridSpeechToken) setVoiceState(false, 'إعادة قراءة السؤال');
+        if (token === hybridSpeechToken) setVoiceState(false, 'إعادة قراءة السؤال');
       }
     } catch (e) {
+      if (token !== hybridSpeechToken) return;
       if (e?.name !== 'AbortError') {
         recordTtsError(e, 'speakQuestion');
         console.warn('speakQuestion:', e);
         if (!String(e?.message || '').includes('baked miss')) toastTtsFail();
       }
-      if (token === hybridSpeechToken) setVoiceState(false, 'إعادة قراءة السؤال');
+      setVoiceState(false, 'لم تكتمل القراءة. اضغط لإعادة السؤال.');
     }
   })();
 }
@@ -5803,7 +5860,7 @@ function applyOfflineVoicePolicy() {
 function onQuestionSpeakerClick() {
   // MUST run unlock synchronously in the tap handler (iOS kills async play otherwise).
   unlockTtsAudio();
-  // Question microphone reads the question only. A verse on the card stays Hudhaify.
+  // Replay question, optional recitation, then enabled answers.
   // A second tap recovers a blocked or interrupted clip instead of muting the quiz.
   speakQuestion({ fromTap: true });
 }
@@ -5857,11 +5914,12 @@ async function speakOptionsInOrder({ fromTap = false } = {}) {
   if (!q) return;
   if (!fromTap && !voiceReadAnswers) return;
   const btn = document.getElementById('btn-speak-options');
-  const { optionList } = buildQuestionSpeechParts(q);
-  const opts = optionList || [];
-  if (!opts.length) return;
   stopSpeaking();
   const token = hybridSpeechToken;
+  await ensureFullSpeechMapsForVoice();
+  if (token !== hybridSpeechToken || currentSpeechQuestionId() !== q.id) return;
+  const { optionList: opts } = buildQuestionSpeechParts(q);
+  if (!opts.length) return;
   const askIdx = state.idx;
   const askId = q.id;
   if (btn) {
@@ -6065,14 +6123,14 @@ function fixMeaningChangingVowels(text) {
 
 /** Visible label — prefer curated tashkeel (speech map) so shadda / رُكْنَا / نبياً render. */
 function displayFieldText(q, field, raw) {
+  if (window.AlhudaLessons?.speech(raw)) return raw;
   const src = String(raw || '');
   if (!src.trim()) return src;
   const marks = src.match(/[✓✗]/g);
   const bare = src.replace(/[✓✗]/g, '').trim();
   let shown = '';
   if (q && field) shown = speechPart(q, field, bare);
-  if (!shown) shown = bare;
-  shown = normalizeArabicDisplayMarks(shown).replace(/\s+/g, ' ').trim() || bare;
+  shown = (shown || normalizeArabicDisplayMarks(bare)).replace(/\s+/g, ' ').trim() || bare;
   return marks?.length ? `${shown} ${marks.join('')}` : shown;
 }
 
@@ -6472,7 +6530,7 @@ function looksLikeBookCitationText(text) {
 function getCleanExplanationText(q) {
   let raw = String(q?.exp || '').trim();
   if (!raw || raw.length < 8 || isWorksheetCitation(raw)) return '';
-  // Drop answer-label lead-ins so the remaining prose can sit under الاستشهاد.
+  // Drop answer-label lead-ins from explanations.
   raw = raw
     .replace(/^الإجابة\s*الصحيحة\s*[:：]?\s*[^.!؟\n]{0,80}[.!؟]\s*/i, '')
     .replace(/^العبارة\s*(غير\s*)?صحيحة\s*[.!؟]?\s*/i, '')
@@ -6500,6 +6558,8 @@ function getCleanExplanationText(q) {
  * Do NOT pull explanation snippets here — full explanation is handled in getCitationBodyText.
  */
 function findBookCitation(q) {
+  const sourceId = window.AlhudaLessons?.canonical(q?.bankId || q?.id);
+  if (sourceId === 'b5fecca4-b8fe-63ec-28fd-4087d1f6a403' || sourceId === 'b0d7fe00-2b72-a49e-2c28-309dd65fa569') return '';
   const rejectAsAnswerOnly = (text) => {
     const bare = normalizeArabicForMatch(String(text || '').replace(/^«|»$/g, ''));
     if (!bare || bare.length < 3) return true;
@@ -6595,14 +6655,15 @@ function buildCitationMetaInline(q, { verseKey = '', showedAyah = false } = {}) 
   return `<span class="book-cite-meta"> · ${parts.join(' · ')}</span>`;
 }
 
-// Source-verified consecutive passages only (Quran 53:19–20, 74:1–2, 103:1–3).
+// Source-verified consecutive passages only (Quran 9:65–66, 53:19–20, 74:1–2, 103:1–3).
 const VERIFIED_QURAN_SPANS = [
-  { keys: ['53:19','53:20'], ids: ['94c4e444-476e-50ec-1160-472655b5cfed','7553099d-8f57-26fe-d67f-1169936f4a29','6a607ce4-658c-424f-ae9b-a2c88dfeafeb','cf9d9880-aa01-496c-9b11-28ea8dccbb08'], text: 'أَفَرَأَيْتُمُ اللَّاتَ وَالْعُزَّىٰ ۝ وَمَنَاةَ الثَّالِثَةَ الْأُخْرَىٰ', label: 'النجم ١٩–٢٠' },
-  { keys: ['74:1','74:2'], ids: ['bb712df7-5aa7-7e07-7cd8-89a90d6efb19','445f59e9-9003-48d1-88b1-df671eddbbfd','489d8450-b71e-4eab-8653-8af373f67d0d'], text: 'يَا أَيُّهَا الْمُدَّثِّرُ ۝ قُمْ فَأَنْذِرْ', label: 'المدثر ١–٢' },
-  { keys: ['103:1','103:2','103:3'], ids: ['d510b762-1fe3-2f22-dd1e-88163a00e52b','63c2cfd9-1172-45ec-b2af-f28925cc1053'], text: 'وَالْعَصْرِ ۝ إِنَّ الْإِنْسَانَ لَفِي خُسْرٍ ۝ إِلَّا الَّذِينَ آمَنُوا وَعَمِلُوا الصَّالِحَاتِ وَتَوَاصَوْا بِالْحَقِّ وَتَوَاصَوْا بِالصَّبْرِ', label: 'العصر ١–٣' }
-];
+  { keys: ['9:65','9:66'], ids: ["1e0f8eb8-fb5d-489e-9d37-f0572539b34e", "a22ef60a-3ecb-45e2-a127-af2c81a6db99"], label: 'التوبة ٦٥–٦٦' },
+  { keys: ['53:19','53:20'], ids: ['94c4e444-476e-50ec-1160-472655b5cfed','7553099d-8f57-26fe-d67f-1169936f4a29','6a607ce4-658c-424f-ae9b-a2c88dfeafeb','cf9d9880-aa01-496c-9b11-28ea8dccbb08'], label: 'النجم ١٩–٢٠' },
+  { keys: ['74:1','74:2'], ids: ['57609348-66fa-19c8-6db5-4f13174e5c6e','bb712df7-5aa7-7e07-7cd8-89a90d6efb19','445f59e9-9003-48d1-88b1-df671eddbbfd','489d8450-b71e-4eab-8653-8af373f67d0d'], label: 'المدثر ١–٢' },
+  { keys: ['103:1','103:2','103:3'], ids: ['d510b762-1fe3-2f22-dd1e-88163a00e52b','63c2cfd9-1172-45ec-b2af-f28925cc1053'], label: 'العصر ١–٣' }
+].map(span => ({ ...span, text: span.keys.map(getCanonicalAyahDisplay).join(' ۝ ') }));
 function getVerifiedQuranSpan(q) {
-  return VERIFIED_QURAN_SPANS.find(span => span.ids.includes(q?.id)) || null;
+  return VERIFIED_QURAN_SPANS.find(span => span.ids.includes(q?.id) || span.ids.includes(q?.bankId)) || null;
 }
 function getQuestionQuranKeys(q, primary) {
   const span = getVerifiedQuranSpan(q);
@@ -6610,43 +6671,29 @@ function getQuestionQuranKeys(q, primary) {
 }
 
 function buildBookCitationHtml(q) {
-  const bookQuote = getBookQuoteOnly(q);
   const citeBody = getCitationBodyText(q);
+  const bookQuote = citeBody && getBookQuoteOnly(q);
   const verseKey = getPrimaryVerseKeyForQuestion(q);
-  const quoteIsAyah = citationLooksLikeAyah(citeBody || bookQuote, verseKey);
-
-  if (!citeBody && !verseKey) return '';
-
-  let showedAyah = false;
-  let bodyHtml = '';
-  let actionsHtml = '';
-
   const span = getVerifiedQuranSpan(q);
-  if (span && verseKey) {
-    const spanText = formatAyahDisplay(span.text);
-    const sameQuote = normalizeArabicForMatch(citeBody || '').replace(/[^\p{L}\p{N}]/gu,'') === normalizeArabicForMatch(span.text).replace(/[^\p{L}\p{N}]/gu,'');
-    bodyHtml = (citeBody && !sameQuote ? `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}<br>` : '') +
-      `<span class="book-cite-ayah">${escapeHtml(spanText)}</span><span class="book-cite-meta"> · ${escapeHtml(span.label)}</span>`;
-    actionsHtml = `<div class="book-cite-actions">${buildQuranReciteButtonHtml(span)}</div>`;
-    showedAyah = true;
-  } else if (citeBody && !quoteIsAyah) {
-    bodyHtml = `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}`;
-  } else if (verseKey && (quoteIsAyah || !citeBody)) {
-    const local = getLocalAyahSnippet(verseKey);
-    bodyHtml =
-      `<span class="q-ayah-text book-cite-ayah" data-ayah-text>${escapeHtml(formatAyahDisplay(local) || '…')}</span>` +
-      buildCitationMetaInline(q, { verseKey, showedAyah: true });
-    actionsHtml = `<div class="book-cite-actions">${buildQuranReciteButtonHtml()}</div>`;
-    showedAyah = true;
+  let heading, bodyHtml, actionsHtml = '';
+  if (verseKey) {
+    const text = span?.text || getLocalAyahSnippet(verseKey);
+    const label = span?.label || verseKey.replace(':','∶');
+    const target = span ? '' : ' data-ayah-text';
+    heading = '📖 الدليل من القرآن';
+    bodyHtml = '<span class="q-ayah-text book-cite-ayah"' + target + '>' +
+      escapeHtml(formatAyahDisplay(text) || '…') + '</span>' +
+      '<span class="book-cite-meta"> · ' + escapeHtml(label) + '</span>';
+    actionsHtml = '<div class="book-cite-actions">' + buildQuranReciteButtonHtml(span) + quranSourceLink(verseKey) + '</div>';
   } else if (citeBody) {
-    bodyHtml = `<span class="book-cite-quote">${escapeHtml(citeBody)}</span>${buildCitationMetaInline(q)}`;
+    heading = bookQuote ? '📖 الاستشهاد من الكتاب' : 'توضيح الإجابة';
+    bodyHtml = '<span class="book-cite-quote">' + escapeHtml(citeBody) + '</span>' + buildCitationMetaInline(q);
+  } else {
+    const topic = q.cat || BOOK_LABELS[q.book];
+    if (!topic) return '';
+    heading = 'موضوع المراجعة';
+    bodyHtml = escapeHtml(topic) + (q.cat ? buildCitationMetaInline(q) : '');
   }
-
-  if (!bodyHtml) return '';
-
-  const heading = showedAyah && !citeBody
-    ? '📖 الدليل من القرآن'
-    : '📖 الاستشهاد من الكتاب';
 
   return (
     `<p class="book-cite-heading">${heading}</p>` +
@@ -6676,7 +6723,7 @@ function buildAnswerFeedbackHtml(q, isCorrect = true, wrongText = '') {
     html += `<p class="fb-correct-line">✅ <span class="fb-correct-label">الإجابة الصحيحة:</span> <span class="fb-correct-answer">${escapeHtml(correctText)}</span></p>`;
     html += '</div>';
   }
-  // Never render «الشرح» — any explanation text lives under الاستشهاد من الكتاب.
+  // Keep topic labels and explanations distinct from verbatim evidence.
   html += buildBookCitationHtml(q);
   html += '</div>';
   return html;
@@ -6685,11 +6732,12 @@ function buildAnswerFeedbackHtml(q, isCorrect = true, wrongText = '') {
 function mountAnswerFeedback(q, html) {
   const expEl = document.getElementById('fb-exp');
   if (!expEl) return;
+  ayahRequests.delete(expEl);
   expEl.innerHTML = html;
   bindQuranReciteButton(expEl, q);
   const verseKey = getPrimaryVerseKeyForQuestion(q);
   // Readable ayah in citation (snippet if mapped; not over-truncated).
-  if (verseKey) void fillAyahTextElements(expEl, verseKey, { preferSnippet: true, compact: false });
+  if (verseKey && !getVerifiedQuranSpan(q)) void fillAyahTextElements(expEl, verseKey, { preferSnippet: true, compact: false });
 }
 
 function clearQuestionTimer() {
@@ -7024,15 +7072,7 @@ function isNearDuplicateQuestion(a, b) {
   const na = normQuestionText(a);
   const nb = normQuestionText(b);
   if (!na || !nb) return false;
-  if (na === nb) return true;
-  if (na.length > 15 && (na.includes(nb) || nb.includes(na))) return true;
-  const aw = na.split(' ');
-  const bw = nb.split(' ');
-  if (!aw.length || !bw.length) return false;
-  let inter = 0;
-  const bwSet = new Set(bw);
-  for (const w of aw) if (bwSet.has(w)) inter++;
-  return inter / Math.max(aw.length, bw.length) >= 0.9;
+  return na === nb;
 }
 
 function pickBetterQuestion(a, b) {
@@ -7045,7 +7085,10 @@ function pickBetterQuestion(a, b) {
 function dedupeQuestionList(questions) {
   const kept = [];
   for (const q of questions) {
-    const idx = kept.findIndex(k => k.book === q.book && isNearDuplicateQuestion(k.q, q.q));
+    const idx = kept.findIndex(k => k.book === q.book && k.type === q.type
+      && isNearDuplicateQuestion(k.q, q.q)
+      && (q.type === 'tf' ? k.tf === q.tf
+        : normalizeArabicForMatch(k.a?.[k.c]) === normalizeArabicForMatch(q.a?.[q.c])));
     if (idx === -1) {
       kept.push(q);
       continue;
@@ -7061,18 +7104,23 @@ function overlayLocalBankQuestion(mappedQ) {
   const bank = (typeof window !== 'undefined' && window.QUESTIONS_BANK) || null;
   const rows = bank?.[mappedQ.book];
   if (!rows?.length) return mappedQ;
-  let local = rows.find((r) => r.id === mappedQ.id);
+  const canonicalId = window.AlhudaLessons?.canonical(mappedQ.id) || mappedQ.id;
+  let local = rows.find((r) => r.id === canonicalId);
   if (!local) {
     const bare = normalizeArabicForMatch(mappedQ.q);
-    local = rows.find((r) => normalizeArabicForMatch(r.question_text || '') === bare);
+    local = rows.find((r) => r.type === mappedQ.type && normalizeArabicForMatch(r.question_text || '') === bare);
   }
   if (!local) return mappedQ;
   return {
     ...mappedQ,
+    ...(local.id !== mappedQ.id ? { bankId: local.id } : {}),
     q: local.question_text || mappedQ.q,
-    a: local.type === 'mc' ? (local.options || mappedQ.a) : mappedQ.a,
-    c: local.type === 'mc' && local.correct_index != null ? local.correct_index : mappedQ.c,
-    tf: local.type === 'tf' && local.is_true != null ? local.is_true : mappedQ.tf,
+    // Type, choices and scoring key form one unit. Several cloud rows
+    // carry the MC tag but contain no choices for a true/false statement.
+    type: local.type,
+    a: local.type === 'mc' ? local.options.slice() : null,
+    c: local.type === 'mc' ? local.correct_index : null,
+    tf: local.type === 'tf' ? local.is_true : null,
     exp: local.explanation != null ? local.explanation : mappedQ.exp,
     quote: local.source_quote != null ? local.source_quote : mappedQ.quote,
   };
@@ -7080,6 +7128,27 @@ function overlayLocalBankQuestion(mappedQ) {
 
 // Exact-source overrides: apply to both cloud and bundled question variants.
 function applyVerifiedQuestionCorrections(q) {
+  const revision = window.AlhudaLessons?.row(q.id) || window.AlhudaLessons?.row(q.bankId);
+  if (revision && (q.type === 'mc' || !revision.a)) {
+    const revised = { ...q, ...revision };
+    if (revision.a) {
+      revised.a = revision.a.slice();
+      // Keep relevant evidence. A fragment from a previous completion exercise
+      // may no longer answer the new prompt and must not be displayed.
+      const key = window.AlhudaLessons.canonical(q.bankId || q.id);
+      if (key === '5857fb36-2fdb-85e1-d433-933632aa6394') {
+        revised.exp = 'صدرك؛ كما في حديث النواس بن سمعان رضي الله عنه (رواه مسلم).';
+        revised.quote = 'البر حسن الخلق، والإثم ما حاك في صدرك';
+      } else if (key === 'b0d7fe00-2b72-a49e-2c28-309dd65fa569') {
+        revised.exp = 'فرض الله خمس صلوات في كل يوم وليلة.';
+        revised.quote = '';
+      } else if (key === 'b5fecca4-b8fe-63ec-28fd-4087d1f6a403') {
+        revised.exp = 'قال النبي ﷺ للرجل الذي قام بعد عكاشة «سبقك بها عكاشة».';
+        revised.quote = 'سبقك بها عكاشة';
+      }
+    }
+    return revised;
+  }
   if (q.id === 'a45c0c04-0e89-42f3-a392-f2606b766bf4') {
     return {...q, q: 'في الحديث التاسع والعشرين حذّر النبي ﷺ من حصائد الألسن وأنها سبب لدخول النار.'};
   }
@@ -8076,8 +8145,11 @@ function renderQ() {
       appendAnswerOption(grid, txt, (i === 0) === q.tf, i === 0 ? 0 : 3, q, i === 0 ? 'tf0' : 'tf1');
     });
   } else {
-    const order = (prior?.displayAnswerOrder?.length
-      ? prior.displayAnswerOrder.slice()
+    const saved = prior?.displayAnswerOrder;
+    const valid = Array.isArray(saved) && saved.length === q.a.length &&
+      new Set(saved).size === q.a.length && saved.every(i => Number.isInteger(i) && i >= 0 && i < q.a.length);
+    const order = (valid
+      ? saved.slice()
       : shuffleArr([0, 1, 2, 3].slice(0, (q.a || []).length)));
     state.displayAnswerOrder = order.slice();
     order.forEach((i, orderIdx) => {
@@ -8330,18 +8402,19 @@ function renderReviewItem() {
   const q = item.q;
   const total = state.wrongLog.length;
   document.getElementById('review-progress').textContent = `خطأ ${state.reviewIdx + 1} من ${total}`;
-  document.getElementById('review-q').textContent = q.q;
+  document.getElementById('review-q').textContent = displayFieldText(q, 'q', q.q);
   updateQuestionWordingReview(q, 'review-wording-review');
   document.getElementById('review-answer').innerHTML = '';
   const reviewExp = document.getElementById('review-exp');
+  ayahRequests.delete(reviewExp);
   reviewExp.innerHTML = buildAnswerFeedbackHtml(q, false, item.picked || '');
   bindQuranReciteButton(reviewExp, q);
   const verseKey = getPrimaryVerseKeyForQuestion(q);
-  if (verseKey) void fillAyahTextElements(reviewExp, verseKey, { preferSnippet: true, compact: false });
+  if (verseKey && !getVerifiedQuranSpan(q)) void fillAyahTextElements(reviewExp, verseKey, { preferSnippet: true, compact: false });
   const actions = document.getElementById('review-voice-actions');
   if (actions) {
     actions.innerHTML = `
-      <button type="button" class="btn btn-white btn-sm" id="btn-review-speak">🔊 اقرأ الاستشهاد</button>
+      <button type="button" class="btn btn-white btn-sm" id="btn-review-speak">🔊 اقرأ التصحيح</button>
       ${hasQuranAyahContent(q) ? `<button type="button" class="btn btn-white btn-sm" id="btn-review-recite">${QURAN_RECITE_BTN_LABEL}</button>` : ''}
     `;
     document.getElementById('btn-review-speak')?.addEventListener('click', (e) => {

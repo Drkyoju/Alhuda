@@ -7,7 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')+'/';
 const candidate=root;
 const dbArg=process.argv.find(a=>a.startsWith('--db-dir='));
 const dbDir=dbArg?path.resolve(dbArg.slice(9))+'/':null;
-const loaded=Object.fromEntries(['questions-bank-v311.js','question-verse-map.js','citation-canonical-v338.js','ayah-snippet-map.js','speech-pronunciation-lexicon.js','allah-irab.browser.js','speech-diacritics-core.js','speech-diacritics-map.js','baked-tts.browser.js','alhuda-assets.js','app.js'].map(n=>[n,fs.readFileSync(fs.existsSync(candidate+n)?candidate+n:root+n,'utf8')]))
+const loaded=Object.fromEntries(['lesson-revisions.js','lesson-verses.js','questions-bank-v311.js','question-verse-map.js','citation-canonical-v338.js','ayah-snippet-map.js','speech-pronunciation-lexicon.js','allah-irab.browser.js','speech-diacritics-core.js','speech-diacritics-map.js','baked-tts.browser.js','alhuda-assets.js','app.js'].map(n=>[n,fs.readFileSync(fs.existsSync(candidate+n)?candidate+n:root+n,'utf8')]))
 const mem=()=>{const m=new Map;return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}
 const noop=()=>{}, noNetwork=()=>{throw Error('No network allowed in QA VM')}
 const fake={localStorage:mem(),sessionStorage:mem(),window:null,document:{getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:noop,removeEventListener:noop,createElement:()=>({style:{},setAttribute:noop,dataset:{},classList:{add:noop,remove:noop}}),head:{appendChild:noop},body:{classList:{add:noop,remove:noop},style:{}}},navigator:{onLine:false,userAgent:'QA offline'},location:{href:'http://127.0.0.1/',search:'',hostname:'127.0.0.1'},setTimeout:()=>0,setInterval:()=>0,clearTimeout:noop,clearInterval:noop,queueMicrotask:noop,requestAnimationFrame:()=>0,cancelAnimationFrame:noop,console:{log:noop,debug:noop,warn:noop,error:noop},fetch:noNetwork,Audio:function(){},addEventListener:noop,removeEventListener:noop,AbortController,Blob,URL,TextEncoder,TextDecoder}
@@ -81,9 +81,14 @@ const result=vm.runInContext(`
        if(!speechMatchesDisplay(speech,expected[i])){rowIssues.spokenDifferences++;details.push({issue:'spoken option differs after speech normalization',book:q.book,id:q.id,question:q.q,displayed:expected[i],spoken:speech})}
      }
      if(!speechMatchesDisplay(parts.questionText,q.q)){rowIssues.spokenDifferences++;details.push({issue:'spoken stem differs after speech normalization',book:q.book,id:q.id,question:q.q,spoken:parts.questionText})}
-     const map=SPEECH_BY_QUESTION_ID?.[q.id]||{};
+     const map={...SPEECH_BY_QUESTION_ID?.[q.id], ...SPEECH_BY_QUESTION_ID?.[q.bankId], ...VERIFIED_LESSON_PRONUNCIATION[q.id], ...VERIFIED_LESSON_PRONUNCIATION[q.bankId]};
+     const revision=AlhudaLessons.row(q.id)||AlhudaLessons.row(q.bankId);
+     if (revision) {
+       map.q=revision.q;
+       revision.a?.forEach((s,i)=>{map['a'+i]=s});
+     }
      if(!map.q){rowIssues.missingCuratedQ++;c.missingCuratedQuestions++}
-     else if(!speechMatchesDisplay(map.q,q.q))rowIssues.curatedMismatches++;
+     else if(!speechMatchesDisplay(map.q,q.q)){rowIssues.curatedMismatches++;details.push({issue:"stale map",id:q.id,canonical:q.bankId})};
      if(q.type==='mc')for(let i=0;i<q.a.length;i++){if(!map['a'+i])rowIssues.missingCuratedOption++;else if(!speechMatchesDisplay(map['a'+i],q.a[i]))rowIssues.curatedMismatches++}
      const cite=getCitationBodyText(q),verseKey=getPrimaryVerseKeyForQuestion(q);
      if(verseKey){mappedVerses++;ok(/^\\d{1,3}:\\d{1,3}$/.test(verseKey),'invalid verse key',q,{verseKey})}
@@ -104,7 +109,11 @@ const result=vm.runInContext(`
      }
    }catch(e){rowIssues.questionPlanError++;details.push({issue:'runtime exception',book:q.book,id:q.id,question:q.q,message:e.message,stack:e.stack?.slice(0,700)});errorsByType[e.message]=(errorsByType[e.message]||0)+1}
  }
- ok(wordingMarked.length===71&&new Set(wordingMarked).size===71,'exactly 71 unique marked in effective dataset',{book:label,id:'review-count',q:'71'},{actual:wordingMarked.length});
+ ok(!wordingMarked.length,'no unresolved answer-revealing stems',{book:label,id:'review-count',q:'0'},{actual:wordingMarked.length});
+ for(const id of WORDING_REVIEW_IDS){
+   const revised = AlhudaLessons.row(id);
+   ok(!!revised?.q && !needsQuestionWordingReview({id,book:'nawawi',type:'mc',q:revised.q}),'reviewed stem required',{id,book:label});
+ }
  output[label]={wordingMarked,counts,rawCount:allrows.length,effectiveCount:questions.length,uniqueIds:ids.size,options,feedback,mappedVerses,allEnqueuedVerses,rowIssues,errorsByType,details};
  }
  // Regression: attached Arabic marks must never migrate across a word boundary.
@@ -138,6 +147,15 @@ const result=vm.runInContext(`
  }
  exact(getVerifiedQuranSpan({id:'unknown',q:'نص مجهول'}),null,'do not infer unknown span');
  exact(WORDING_REVIEW_IDS.size,71,'exact marker allowlist size');
+ exact(QURAN_PLAYBACK_RATE,1,'recite at original speed');
+ for(const id of ['00fb1757-a23c-46e3-a4dc-825537d500c3','9ef7f53c-a9c8-4f0e-9057-fe16b630df14','a1d8f12b-4697-41c4-8b9a-ee32cacb22f3']) {
+   const row=Object.values(byBook).flat().find(r=>r.id===id);
+   const cached={id,book:row.book,type:'mc',q:row.question_text,a:null,c:null,tf:null};
+   const [fixed]=restoreVerifiedCachedQuestions([cached]);
+   exact(fixed.type,'tf','restore statement type '+id);
+   exact(fixed.tf,true,'restore statement key '+id);
+   exact(buildQuestionSpeechParts(fixed).optionList.length,2,'read both answers '+id);
+ }
  const markerFixture={id:[...WORDING_REVIEW_IDS][0],book:'nawawi',type:'mc',q:'هل هذا من فوائد الحديث'};
  exact(needsQuestionWordingReview(markerFixture),true,'known ID marked');
  exact(needsQuestionWordingReview({...markerFixture,id:'not-listed'}),false,'unknown ID unmarked');
@@ -180,7 +198,7 @@ const result=vm.runInContext(`
  audit('bundle',byBook)
  if(Object.values(QA_DB).some(x=>x.length>0)){
    audit('database',QA_DB);
-   exact(JSON.stringify([...output.bundle.wordingMarked].sort()),JSON.stringify([...output.database.wordingMarked].sort()),'same 71 IDs in bundle and cloud');
+   exact(JSON.stringify([...output.bundle.wordingMarked].sort()),JSON.stringify([...output.database.wordingMarked].sort()),'no unresolved markers in bundle or cloud');
  }
  return {assertions,failures,output,allMaps:Object.keys(SPEECH_BY_QUESTION_ID||{}).length}
 })()`,ctx,{timeout:120000})
@@ -267,5 +285,163 @@ assert.ok(html.includes('id="q-wording-review" hidden')&&html.includes('id="revi
 result.assertions++;
 console.log('Word-review markers:',Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,v.wordingMarked.length])));
 
-console.log(JSON.stringify({assertions:result.assertions,failures:result.failures.slice(0,20),failureCount:result.failures.length,output:Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,{raw:v.rawCount,effective:v.effectiveCount,options:v.options,feedback:v.feedback,diagnostics:v.rowIssues}]))},null,2));
+console.log(JSON.stringify({assertions:result.assertions,failures:result.failures.slice(0,20),failureCount:result.failures.length,output:Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,{raw:v.rawCount,effective:v.effectiveCount,options:v.options,feedback:v.feedback,diagnostics:v.rowIssues,stale:[...new Set(v.details.filter(d=>d.issue==="stale map").map(d=>d.id+" "+d.canonical))].slice(0,20)}]))},null,2));
 if(result.failures.length || Object.values(result.output).some(v=>v.rowIssues.spokenDifferences||v.rowIssues.questionPlanError||v.rowIssues.feedbackPlanError))process.exitCode=1;
+
+// Exercise the actual sequencer and production Fish request builder, replacing
+// only the media/network boundaries. Includes a reversed display permutation.
+import { prepareFishTtsText, buildFishTtsBody, DEFAULT_FISH_VOICE_ID } from '../fish-audio-tts.js';
+import { resolveLemmaTtsClip } from '../lemma-tts-clips.js';
+ctx.prepareServerSpeech = text => {
+  const final = prepareFishTtsText(text);
+  const clip = resolveLemmaTtsClip(text) || resolveLemmaTtsClip(final);
+  assert.ok(!/^(shirk|shirk_akbar|uzza|ruqa)\.mp3$/.test(clip?.file || ''));
+  return clip?.spoken || buildFishTtsBody(final, DEFAULT_FISH_VOICE_ID).text;
+};
+assert.equal(new Set(['63','50','70','40'].map(s => prepareFishTtsText(s + ' سنة'))).size, 4);
+assert.equal(prepareFishTtsText('٦٣ سنة'), prepareFishTtsText('63 سنة'));
+assert.ok(prepareFishTtsText('٦٣ سنة').includes('سَنَةً'));
+assert.ok(prepareFishTtsText('شرك').startsWith('شِرْك'));
+const runBankPlayback = async (dataset, name) => {
+  ctx.playbackBank = dataset;
+  const count = await vm.runInContext('(' + (async function () {
+    const errors = [];
+    const stats = {questions:0, mc:0, tf:0, options:0, withAyah:0, ayahs:0, uniqueVerses:0};
+    const keys = new Set();
+    const normalize = s => String(s || '').replace(/ﷺ/g,'صلى الله عليه وسلم').replace(/ﷻ/g,'جل جلاله')
+      .replace(/ـ/g,'').replace(/[^ء-ي٠-٩0-9]/g,'');
+    const assertOk = (ok,msg) => { if (!ok) throw new Error(msg); };
+    let calls = [];
+    let active = false;
+    const play = async s => {
+      assertOk(!active,'overlap');
+      active = true;
+      await Promise.resolve();
+      calls.push(s);
+      active = false;
+    };
+    navigator.onLine = true;
+    voiceOn = voiceReadAnswers = true;
+    TTS_VOICE = TTS_FISH_VOICE;
+    setTimeout = fn => { Promise.resolve().then(fn); return 0; };
+    unlockTtsAudio = () => {};
+    prefetchTtsText = preloadTtsMedia = () => {};
+    fetchQuranAudioObjectUrl = async () => '';
+    speakTextCloud = async text => play(prepareServerSpeech(text));
+    playQuranRecitation = async key => {
+      assertOk(getActiveQuranReciter().key === 'hudhaify','wrong reciter');
+      assertOk(getQuranRecitationUrls(key)[0].includes('reciter=hudhaify'),'wrong URL');
+      await play('@'+key);
+      return ++quranPlayToken;
+    };
+    toastTtsFail = () => { errors.push('unexpected playback failure'); };
+    const pool = [];
+    for (const [book,rows] of Object.entries(playbackBank)) {
+      if (!rows.length) continue;
+      ingestBookQuestions(book,rows);
+      pool.push(...QUESTIONS[book]);
+    }
+    for (const q of pool) {
+      try {
+        state.questions = [q]; state.idx = 0;
+        const mc = q.type === 'mc';
+        const order = mc ? [3,1,0,2] : null;
+        state.displayAnswerOrder = order;
+        const visible = mc ? order.map(i=>displayFieldText(q,'a'+i,q.a[i])) : ['صح','خطأ'].map((t,i)=>displayFieldText(q,'tf'+i,t));
+        assertOk(!mc || (q.a.length === 4 && new Set(visible.map(normalize)).size === 4),'four unique choices');
+        assertOk(!/___/.test(q.q),'unfinished prompt');
+        assertOk(!/(?:^|\s)[فوبكل]ـ?[.:،؟]*$/.test(q.q.trim()),'dangling letter at end of prompt');
+        const expected = [displayFieldText(q,'q',q.q)];
+        const key = getPrimaryVerseKeyForQuestion(q);
+        if (key) {
+          stats.withAyah++;
+          const verses = getQuestionQuranKeys(q,key);
+          const joined = verses.map(k=>LESSON_VERSES[k]).join(' ۝ ');
+          assertOk(verses.every(k=>!!LESSON_VERSES[k]),'missing local verse '+key);
+          assertOk(formatAyahDisplay(getVerifiedQuranSpan(q)?.text || getLocalAyahSnippet(key)) === '﴿ '+joined+' ﴾','verse altered');
+          assertOk(buildBookCitationHtml(q).includes(joined),'feedback verse altered');
+          for (const v of verses) {
+            expected.push('@'+v); keys.add(v); stats.ayahs++;
+          }
+        }
+        expected.push(...visible);
+        calls = [];
+        await speakQuestion();
+        assertOk(calls.length === expected.length, 'incomplete queue '+calls.length+'/'+expected.length);
+        for (let i=0;i<expected.length;i++) {
+          const ok = expected[i].startsWith('@') ? calls[i] === expected[i] :
+            !!normalize(expected[i]) && normalize(expected[i]) === normalize(calls[i]) && calls[i].length <= 800;
+          if (!expected[i].startsWith('@')) {
+            const words=expected[i].match(/[ء-يً-ْٰٱ]+/g)||[];
+            assertOk(words.every(w=>/[ً-ْ]/.test(w)),'unpointed word in field '+i+' '+expected[i]);
+          }
+          assertOk(ok,'segment '+i+' expected '+expected[i]+' received '+calls[i]);
+        }
+        stats.questions++; stats[mc?'mc':'tf']++; stats.options += visible.length;
+      } catch(e) {
+        errors.push(q.id+' '+e.message);
+      }
+    }
+    stats.uniqueVerses = keys.size;
+    const oldFetch = fetch;
+    const el = {matches:()=>true,textContent:''};
+    let deliver;
+    fetch = () => new Promise(resolve=>{deliver=resolve;});
+    ayahTextCache.delete('2:1');
+    const previous = fillAyahTextElements(el,'2:1');
+    await fillAyahTextElements(el,'9:60');
+    deliver({ok:true,json:async()=>({verses:[{verse_key:'2:1',text_uthmani:'قديم'}]})});
+    await previous;
+    assertOk(el.textContent === '﴿ '+LESSON_VERSES['9:60']+' ﴾' && el.textContent.includes('وَٱللَّهُ'),'stale verse or altered nominative');
+    fetch = oldFetch;
+    const q = pool.find(r=>r.type==='mc' && !getPrimaryVerseKeyForQuestion(r));
+    const oldGet = document.getElementById;
+    document.getElementById = id => id==='review-screen' ? {classList:{contains:()=>true}} : null;
+    state.idx=1; state.wrongLog=[{q,picked:q.a[1]}]; state.reviewIdx=0;
+    calls = [];
+    await speakFeedbackOnce(q,q.a[1],null);
+    assertOk(calls.length===4 && normalize(calls[3])===normalize(q.a[q.c]), 'silent review');
+    document.getElementById=oldGet;
+    const example = pool.find(r=>r.type==='mc' && getPrimaryVerseKeyForQuestion(r));
+    state.idx=0; state.questions=[example]; state.displayAnswerOrder=[0,1,2,3];
+    const say = speakTextCloud, recite = playQuranRecitation;
+    calls = [];
+    speakTextCloud = async () => {calls.push('failed'); throw new Error('simulated loss');};
+    toastTtsFail = () => {};
+    await speakQuestion();
+    assertOk(calls.join(',')==='failed,failed,failed','failed stem must not be skipped');
+    speakTextCloud=say;
+    playQuranRecitation=async () => null;
+    calls = []; await speakQuestion();
+    assertOk(calls.length===1,'missing recitation must not skip to choices');
+    playQuranRecitation=recite;
+    calls = []; speakTextCloud=async t=>{await say(t);stopSpeaking();};
+    await speakQuestion();
+    assertOk(calls.length===1,'cancelled question continued');
+    speakTextCloud=say;
+    state.questions=[q]; state.idx=0;
+    for (const position of [1,2,4]) {
+      calls=[];
+      speakTextCloud=async t=>{await say(t);if(calls.length===position)throw lessonInterrupted();};
+      await speakQuestion();
+      assertOk(calls.length===position,'pause caused retry or skipped to next answer');
+    }
+    calls=[];
+    speakTextCloud=async t=>{await say(t);throw lessonInterrupted();};
+    await speakFeedbackOnce(q,q.a[1],null);
+    assertOk(calls.length===1,'paused feedback continued');
+    speakTextCloud=say;
+    const reviewed = pool.filter(r=>WORDING_REVIEW_IDS.has(r.id));
+    for (const item of reviewed) {
+      assertOk(!normalize(item.q).includes(normalize(item.a[item.c])),'reveals answer '+item.id);
+    }
+    return {stats,errors};
+  }).toString() + ')()',ctx,{timeout:120000});
+  console.log('Playback '+name+' '+JSON.stringify(count.stats));
+  assert.equal(count.errors.length,0,JSON.stringify(count.errors.slice(0,12)));
+  return count.stats;
+};
+const bankStats = await runBankPlayback(raw,'bundle');
+assert.equal(bankStats.questions,Object.values(raw).flat().length);
+assert.equal(bankStats.uniqueVerses,40);
+if (Object.values(DB).some(rows=>rows.length)) await runBankPlayback(DB,'database');

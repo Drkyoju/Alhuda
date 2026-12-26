@@ -224,14 +224,14 @@ async function fetchQuranMp3(surah, ayah) {
   let lastErr = null;
   for (const upstream of upstreams) {
     try {
-      const res = await fetch(upstream);
+      const res = await fetch(upstream, { signal: AbortSignal.timeout(10000) });
       if (!res.ok) {
         lastErr = `upstream ${res.status}`;
         continue;
       }
       const buf = Buffer.from(await res.arrayBuffer());
-      if (!buf.length) {
-        lastErr = 'empty body';
+      if (buf.length < 1000 || !/^(audio\/|application\/octet-stream)/i.test(res.headers.get('content-type') || '')) {
+        lastErr = 'invalid audio response';
         continue;
       }
       return buf;
@@ -488,6 +488,9 @@ app.use(express.static(ROOT, {
       'service-worker.js',
       'version.js',
       'alhuda-assets.js',
+      'lesson-revisions.js',
+      'lesson-verses.js',
+      'question-verse-map.js',
       'questions-bank.js',
       'questions-bank-v311.js',
       'questions-bank.json',

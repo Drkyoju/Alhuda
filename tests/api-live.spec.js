@@ -114,3 +114,98 @@ test.describe('Live deploy APIs', () => {
     expect(String(json.password || '').length).toBeGreaterThan(8);
   });
 });
+
+// Audit the same public Arabic rows the client reads. Keep temporary fixtures
+// out of the repository and never select profiles, results or credentials.
+test('cloud question playback uses the current Arabic bank', async ({request}) => {
+  test.skip(!runLive, 'Live API checks disabled');
+  test.setTimeout(180000);
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const os = require('node:os');
+  const { execFileSync } = require('node:child_process');
+  const source = fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+  const origin = source.match(/const SUPABASE_URL = '(https:\/\/[a-z0-9]+\.supabase\.co)'/)[1];
+  const apikey = source.match(/const SUPABASE_ANON_KEY = '(sb_publishable_[^']+)'/)[1];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alhuda-qa-'));
+  try {
+    for (const book of ['tawheed','usool','nawawi']) {
+      const res = await request.get(origin + '/rest/v1/questions', {
+        headers: { apikey }, params: { language:'eq.ar',book:'eq.'+book,select:'id,book,chapter,level,type,question_text,options,correct_index,is_true,explanation,source_quote' },
+      });
+      expect(res.status(),book).toBe(200);
+      const rows = await res.json();
+      expect(rows.length).toBeGreaterThan(30);
+      fs.writeFileSync(path.join(dir,'questions-db-'+book+'.json'),JSON.stringify(rows));
+      console.log(book+' Arabic questions '+rows.length);
+    }
+    execFileSync(process.execPath,['scripts/check-question-speech-regression.mjs','--db-dir='+dir],{encoding:'utf8',timeout:150000,stdio:'inherit'});
+
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('Hudhaify audio decodes for every referenced verse', async ({ page,request }) => {
+  test.skip(!runLive,'Live API checks disabled');
+  test.setTimeout(180000);
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const {join} = require('node:path');
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(join(__dirname,'../lesson-verses.js'),'utf8'),{window});
+  const keys = Object.keys(window.LESSON_VERSES);
+  const failures = [];
+  for (const key of keys) {
+    const [surah,ayah] = key.split(':');
+    try {
+      const res = await request.get(base+'/api/quran-audio',{params:{surah,ayah,reciter:'hudhaify'},timeout:22000});
+      expect(res.status()).toBe(200);
+      expect(res.headers()['x-quran-reciter']).toBe('hudhaify');
+      const buffer = await res.body();
+      const duration = await page.evaluate(async b64=>{
+        const context = new OfflineAudioContext(1, 1, 16000);
+        const audio = await context.decodeAudioData(Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0)).buffer);
+        return audio.getChannelData(0).some(v=>Math.abs(v)>0.005) ? audio.duration : 0;
+      },buffer.toString('base64'));
+      expect(duration).toBeGreaterThan(0.5);
+    } catch(e) {
+      failures.push([key,e.message.slice(0,120)]);
+    }
+  }
+  console.log('Hudhaify decoded '+(keys.length-failures.length)+'/'+keys.length);
+  expect(failures).toEqual([]);
+});
+
+test('deployed voice reads a full question and four distinct age choices', async ({page,request}) => {
+  test.skip(!runLive || !enforceNewVoice,'Only check after rollout');
+  test.setTimeout(120000);
+  const html = await (await request.get(base+'/')).text();
+  expect(html).toContain('lesson-revisions.js');
+  const vm = require('node:vm');
+  const context = {};
+  const src = await request.get(base+'/lesson-revisions.js');
+  expect(src.ok()).toBeTruthy();
+  vm.runInNewContext(await src.text(),context);
+  const row = context.AlhudaLessons.row('3de5c20f-1bb6-4549-b43b-be29806bc6f8');
+  const unique = new Set();
+  for (const field of [row.q, ...row.a]) {
+    const text = context.AlhudaLessons.speech(field);
+    const ticket = await request.post(base+'/api/tts-ticket',{data:{text}});
+    expect(ticket.status()).toBe(200);
+    const res = await request.get(base+'/api/tts',{params:{ticket:(await ticket.json()).ticket}});
+    expect(res.status()).toBe(200);
+    expect(res.headers()['x-tts-voice']).toBe(LESSON_VOICE_ID);
+    expect(res.headers()['x-tts-provider']).toBe('fish');
+    const buffer = await res.body();
+    const seconds = await page.evaluate(async b64=>{
+      const ctx = new OfflineAudioContext(1,1,16000);
+      const audio = await ctx.decodeAudioData(Uint8Array.from(atob(b64),x=>x.charCodeAt(0)).buffer);
+      return audio.getChannelData(0).some(x=>Math.abs(x)>0.005) ? audio.duration : 0;
+    },buffer.toString('base64'));
+    expect(seconds).toBeGreaterThan(0.6);
+    unique.add(buffer.toString('base64'));
+    console.log('Fish audio decoded, words '+text.split(' ').length+', seconds '+seconds.toFixed(2));
+  }
+  expect(unique.size).toBe(5);
+});

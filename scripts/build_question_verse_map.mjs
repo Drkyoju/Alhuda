@@ -108,6 +108,8 @@ const KNOWN_SNIPPETS = {
 /** Manual overrides — verified Quran ayat per question. */
 const HADITH_ONLY_IDS = new Set(['f6687348-8da8-4773-bc22-ca1b1bfecd9d']);
 const MANUAL = {
+  "6f510ff6-25e8-0848-a982-09c25418cdcf": "16:120",
+  "7dcddf2f-9a9d-4812-94fd-6736035dd65e": "16:120",
   "78eb226a-d98c-ccfc-53bc-5d9fec362c70": "9:60",
   "d510b762-1fe3-2f22-dd1e-88163a00e52b": "103:1",
   '28aba9b7-8312-826c-21ed-ece8a4227029': '2:22',
@@ -164,6 +166,7 @@ const MANUAL = {
   '57e222ad-b48e-442c-8f88-6a512c0a54da': '47:19',
   '085b6169-6a01-4998-b190-d30a3296ae00': '41:37',
   'cae566ed-4e67-442d-a8bd-df8c76928ebd': '41:37',
+  '6c2b93a9-19f8-b242-62ca-0d95988be23b': '7:138',
   '2edfe686-6613-43a0-8168-279537f178a0': '7:138',
   '470ab1f1-7138-41d9-9bea-539f78397d5c': '7:138',
   '1d4f7bba-2704-4790-9c3e-9bb9080d6705': '7:138',
@@ -300,7 +303,44 @@ function surahFromCorrectOption(row) {
 }
 
 const sqlQuotes = sqlQuotesById();
-const mapping = { ...MANUAL };
+const mapping = { ...MANUAL,
+  "3c2dca5b-9bbb-c924-b7b3-30d829990edd": "51:56",
+  "2b205783-bc0c-749a-2898-854ddddf8f65": "108:2",
+  "569e7192-7b3b-3027-e0b6-ec7e9b70296f": "6:82",
+  "da5fd343-b6f1-ca1f-0ac7-4e9d3b3eeede": "108:2",
+  "dcf033d4-6c85-39f2-fbc3-c564255e8f7a": "6:82",
+  "c134a6e9-d0a8-9643-3943-267e128ea448": "6:82",
+  "57609348-66fa-19c8-6db5-4f13174e5c6e": "74:1",
+  "a0843318-ca13-4eb8-8738-14b57dcb6919": "4:142",
+  "938d1c1c-8f81-a6e2-2c57-9300c66dd7d8": "2:102",
+  "27b4b080-cbd4-86d0-3038-c0d0ce2ade61": "9:66",
+  "5ad52d9e-878d-9cff-5c86-676aa7551f7f": "34:23",
+  "89818f30-b836-8da4-21a9-f9010f5b8dc8": "6:153",
+  "e7bdf5fb-5aca-ead8-d265-89ed6e5a9b3a": "9:65",
+  "320cbcbb-b9c0-5f5b-1e83-b6b6ba51200d": "17:56",
+  "1e0f8eb8-fb5d-489e-9d37-f0572539b34e": "9:65",
+  "a1ac427f-0ef1-b3c4-dddb-7c1ed0132da6": "14:35",
+  "31c21ea2-7151-e501-5cd7-d6dba31717a6": "9:31",
+  "0cdbe121-b6a0-d8e2-94d6-f38ee01bda47": "3:154",
+  "a4593996-fcf0-4afe-eaaa-257c6d18a74a": "12:108",
+  "b94c3f18-c6e1-fb19-2f4d-a0ad6e4e76be": "12:108",
+  "56d84e5c-b1b8-4f05-b1f1-3c73e0ff1e31": "6:153",
+  "a2152d4b-3f43-4210-8576-353db749226d": "17:56",
+  "a7094b34-e5d0-4217-af43-506fe49c1464": "14:35",
+  "1e67431e-be17-46f1-b433-cf855176e811": "108:2",
+  "5d63fb7b-d138-4778-86f3-7c3442e87891": "6:82",
+  "b42b1df1-5c07-40cf-b230-90e3f2a28e68": "34:23",
+  "a22ef60a-3ecb-45e2-a127-af2c81a6db99": "9:65",
+  "b8b6777f-0baa-4cf0-b2f9-48a62be0439b": "9:65",
+  "6a607ce4-658c-424f-ae9b-a2c88dfeafeb": "53:19",
+  "df4d0a39-f3c9-4c77-bc68-451ef0d0835e": "12:108",
+  "e29e8819-b1cd-4e78-817e-1127e98ef5b6": "9:31",
+  "48ee7845-f5f6-4d90-9da0-6f890e9ca6dc": "108:2",
+  "8bbc9f98-83ba-45c9-bf48-000ae6bd9303": "3:154",
+  "63d10ede-72e5-4c47-9f9e-cdaeb91e8864": "12:108",
+  "aaa355d9-0fe7-43f7-a21e-1f812b517162": "2:102",
+  "a2c8e47d-a2f4-47f0-be94-239e2326c8e1": "9:66",
+};
 const snippetMap = { ...KNOWN_SNIPPETS };
 
 for (const row of db) {

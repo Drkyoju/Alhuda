@@ -36,6 +36,8 @@ function loadManifest() {
 }
 
 function clipIsFidelity(bareKey, hit) {
+  // A transcript without vowels cannot distinguish شِرْك from شَرِكَ.
+  if (['shirk.mp3','shirk_akbar.mp3','ruqa.mp3','uzza.mp3'].includes(hit.file)) return false;
   const target = softBare(bareKey);
   if (!target) return false;
   const spoken = hit.spoken || hit.transcript || '';
