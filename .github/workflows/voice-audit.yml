@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        segment: [0, 1, 2, 3]
+        segment: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,7 @@ jobs:
       - run: |
           python3 -m venv /tmp/audit-env
           /tmp/audit-env/bin/pip install --disable-pip-version-check -q faster-whisper==1.2.1 'miniaudio>=1.64,<2'
-          /tmp/audit-env/bin/python scripts/verify-spoken.py ${{ matrix.segment }} 4
+          /tmp/audit-env/bin/python scripts/verify-spoken.py ${{ matrix.segment }} 8
         env:
           OMP_NUM_THREADS: '3'
           HF_HUB_DISABLE_XET: '1'
