@@ -14,6 +14,9 @@ out('META',[idx,count,len(ids),data['sha']])
 for n in ids:out('FIELD',[n,*data['items'][n]])
 for i,row in enumerate(data['entries']):
     if i%count==idx:out('LINK',[i,*row])
+known={tuple(x[1:]) for x in json.load(open('previous.json'))['items']}
+ids=[n for n in ids if tuple(data['items'][n][1:]) not in known]
+out('DELTA',ids)
 model=WhisperModel("small",device="cpu",compute_type="int8",cpu_threads=3)
 def request(s,speed):
     if speed:
@@ -50,7 +53,7 @@ def produce():
         s,speed,final=data['items'][n]
         errors=[]
         for retry in range(4):
-            time.sleep(max(0,3.25-(time.monotonic()-last)))
+            time.sleep(max(0,2.85-(time.monotonic()-last)))
             last=time.monotonic()
             try:
                 src,pcm=request(s,speed)

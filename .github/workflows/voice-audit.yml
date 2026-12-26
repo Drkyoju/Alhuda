@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        segment: [0, 1, 2, 3, 4, 5, 6, 7]
+        segment: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,11 +20,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node scripts/audit-inventory.mjs
+      - run: |
+          mv lesson-revisions.js edited.js
+          mv previous.js lesson-revisions.js
+          node scripts/audit-inventory.mjs
+          mv inventory.json previous.json
+          mv edited.js lesson-revisions.js
+          node scripts/audit-inventory.mjs
       - run: |
           python3 -m venv /tmp/audit-env
           /tmp/audit-env/bin/pip install --disable-pip-version-check -q faster-whisper==1.2.1 'miniaudio>=1.64,<2'
-          /tmp/audit-env/bin/python scripts/verify-spoken.py ${{ matrix.segment }} 8
+          /tmp/audit-env/bin/python scripts/verify-spoken.py ${{ matrix.segment }} 6
         env:
           OMP_NUM_THREADS: '3'
           HF_HUB_DISABLE_XET: '1'
