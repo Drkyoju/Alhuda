@@ -81,14 +81,14 @@ const result=vm.runInContext(`
        if(!speechMatchesDisplay(speech,expected[i])){rowIssues.spokenDifferences++;details.push({issue:'spoken option differs after speech normalization',book:q.book,id:q.id,question:q.q,displayed:expected[i],spoken:speech})}
      }
      if(!speechMatchesDisplay(parts.questionText,q.q)){rowIssues.spokenDifferences++;details.push({issue:'spoken stem differs after speech normalization',book:q.book,id:q.id,question:q.q,spoken:parts.questionText})}
-     const map={...SPEECH_BY_QUESTION_ID?.[q.id], ...VERIFIED_LESSON_PRONUNCIATION[q.id]};
+     const map={...SPEECH_BY_QUESTION_ID?.[q.id], ...SPEECH_BY_QUESTION_ID?.[q.bankId], ...VERIFIED_LESSON_PRONUNCIATION[q.id], ...VERIFIED_LESSON_PRONUNCIATION[q.bankId]};
      const revision=AlhudaLessons.row(q.id)||AlhudaLessons.row(q.bankId);
      if (revision) {
        map.q=revision.q;
        revision.a?.forEach((s,i)=>{map['a'+i]=s});
      }
      if(!map.q){rowIssues.missingCuratedQ++;c.missingCuratedQuestions++}
-     else if(!speechMatchesDisplay(map.q,q.q))rowIssues.curatedMismatches++;
+     else if(!speechMatchesDisplay(map.q,q.q)){rowIssues.curatedMismatches++;details.push({issue:"stale map",id:q.id,canonical:q.bankId})};
      if(q.type==='mc')for(let i=0;i<q.a.length;i++){if(!map['a'+i])rowIssues.missingCuratedOption++;else if(!speechMatchesDisplay(map['a'+i],q.a[i]))rowIssues.curatedMismatches++}
      const cite=getCitationBodyText(q),verseKey=getPrimaryVerseKeyForQuestion(q);
      if(verseKey){mappedVerses++;ok(/^\\d{1,3}:\\d{1,3}$/.test(verseKey),'invalid verse key',q,{verseKey})}
@@ -147,6 +147,15 @@ const result=vm.runInContext(`
  }
  exact(getVerifiedQuranSpan({id:'unknown',q:'نص مجهول'}),null,'do not infer unknown span');
  exact(WORDING_REVIEW_IDS.size,71,'exact marker allowlist size');
+ exact(QURAN_PLAYBACK_RATE,1,'recite at original speed');
+ for(const id of ['00fb1757-a23c-46e3-a4dc-825537d500c3','9ef7f53c-a9c8-4f0e-9057-fe16b630df14','a1d8f12b-4697-41c4-8b9a-ee32cacb22f3']) {
+   const row=Object.values(byBook).flat().find(r=>r.id===id);
+   const cached={id,book:row.book,type:'mc',q:row.question_text,a:null,c:null,tf:null};
+   const [fixed]=restoreVerifiedCachedQuestions([cached]);
+   exact(fixed.type,'tf','restore statement type '+id);
+   exact(fixed.tf,true,'restore statement key '+id);
+   exact(buildQuestionSpeechParts(fixed).optionList.length,2,'read both answers '+id);
+ }
  const markerFixture={id:[...WORDING_REVIEW_IDS][0],book:'nawawi',type:'mc',q:'هل هذا من فوائد الحديث'};
  exact(needsQuestionWordingReview(markerFixture),true,'known ID marked');
  exact(needsQuestionWordingReview({...markerFixture,id:'not-listed'}),false,'unknown ID unmarked');
@@ -276,7 +285,7 @@ assert.ok(html.includes('id="q-wording-review" hidden')&&html.includes('id="revi
 result.assertions++;
 console.log('Word-review markers:',Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,v.wordingMarked.length])));
 
-console.log(JSON.stringify({assertions:result.assertions,failures:result.failures.slice(0,20),failureCount:result.failures.length,output:Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,{raw:v.rawCount,effective:v.effectiveCount,options:v.options,feedback:v.feedback,diagnostics:v.rowIssues}]))},null,2));
+console.log(JSON.stringify({assertions:result.assertions,failures:result.failures.slice(0,20),failureCount:result.failures.length,output:Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,{raw:v.rawCount,effective:v.effectiveCount,options:v.options,feedback:v.feedback,diagnostics:v.rowIssues,stale:[...new Set(v.details.filter(d=>d.issue==="stale map").map(d=>d.id+" "+d.canonical))].slice(0,20)}]))},null,2));
 if(result.failures.length || Object.values(result.output).some(v=>v.rowIssues.spokenDifferences||v.rowIssues.questionPlanError||v.rowIssues.feedbackPlanError))process.exitCode=1;
 
 // Exercise the actual sequencer and production Fish request builder, replacing

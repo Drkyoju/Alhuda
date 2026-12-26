@@ -3564,7 +3564,7 @@ const VERIFIED_LESSON_PRONUNCIATION = {
   }
 };
 function verifiedLessonPronunciation(q, field, raw) {
-  const text = VERIFIED_LESSON_PRONUNCIATION[q?.id]?.[field];
+  const text = VERIFIED_LESSON_PRONUNCIATION[q?.bankId]?.[field] || VERIFIED_LESSON_PRONUNCIATION[q?.id]?.[field];
   return text && speechMatchesDisplay(text, raw) ? text : '';
 }
 function verifiedSpeechPayload(text) {
@@ -3584,7 +3584,8 @@ function speechTextFor(q, field, raw) {
   const exact = verifiedLessonPronunciation(q, field, raw);
   if (exact) return exact;
   const byId = (typeof window !== 'undefined' && window.SPEECH_BY_QUESTION_ID) || {};
-  const hit = q?.id && (byId[q.id]?.[field] || byId[q.bankId]?.[field]);
+  const hit = q?.id && [byId[q.bankId]?.[field], byId[q.id]?.[field]]
+    .find(text => text && (!raw || speechMatchesDisplay(text, raw)));
   const original = String(raw || '').trim();
   // Reject wrong map rows (different wording than on-screen text).
   let base = String(hit || '').trim();
@@ -4184,8 +4185,8 @@ function getQuranReciteAria() {
   return `استمع لتلاوة الآية — ${getActiveQuranReciter().label}`;
 }
 const QURAN_RECITER_BITRATE = 64;
-/** Faster than natural pace so تلاوة finishes sooner without sounding rushed. */
-const QURAN_PLAYBACK_RATE = 1.28;
+/** Preserve the reciter’s original pace and pauses. */
+const QURAN_PLAYBACK_RATE = 1.0;
 /**
  * Client playbackRate — keep 1.0; Azure SSML (+8%/+12%) owns pace (no Fish EQ).
  */
@@ -7083,19 +7084,23 @@ function overlayLocalBankQuestion(mappedQ) {
   const bank = (typeof window !== 'undefined' && window.QUESTIONS_BANK) || null;
   const rows = bank?.[mappedQ.book];
   if (!rows?.length) return mappedQ;
-  let local = rows.find((r) => r.id === mappedQ.id);
+  const canonicalId = window.AlhudaLessons?.canonical(mappedQ.id) || mappedQ.id;
+  let local = rows.find((r) => r.id === canonicalId);
   if (!local) {
     const bare = normalizeArabicForMatch(mappedQ.q);
-    local = rows.find((r) => normalizeArabicForMatch(r.question_text || '') === bare);
+    local = rows.find((r) => r.type === mappedQ.type && normalizeArabicForMatch(r.question_text || '') === bare);
   }
   if (!local) return mappedQ;
   return {
     ...mappedQ,
     ...(local.id !== mappedQ.id ? { bankId: local.id } : {}),
     q: local.question_text || mappedQ.q,
-    a: local.type === 'mc' ? (local.options || mappedQ.a) : mappedQ.a,
-    c: local.type === 'mc' && local.correct_index != null ? local.correct_index : mappedQ.c,
-    tf: local.type === 'tf' && local.is_true != null ? local.is_true : mappedQ.tf,
+    // Type, choices and scoring key form one unit. Several cloud rows
+    // carry the MC tag but contain no choices for a true/false statement.
+    type: local.type,
+    a: local.type === 'mc' ? local.options.slice() : null,
+    c: local.type === 'mc' ? local.correct_index : null,
+    tf: local.type === 'tf' ? local.is_true : null,
     exp: local.explanation != null ? local.explanation : mappedQ.exp,
     quote: local.source_quote != null ? local.source_quote : mappedQ.quote,
   };
