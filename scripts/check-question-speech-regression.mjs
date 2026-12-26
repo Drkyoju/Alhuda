@@ -347,9 +347,10 @@ const runBankPlayback = async (dataset, name) => {
         const mc = q.type === 'mc';
         const order = mc ? [3,1,0,2] : null;
         state.displayAnswerOrder = order;
-        const visible = mc ? order.map(i=>displayFieldText(q,'a'+i,q.a[i])) : ['صح','خطأ'];
+        const visible = mc ? order.map(i=>displayFieldText(q,'a'+i,q.a[i])) : ['صح','خطأ'].map((t,i)=>displayFieldText(q,'tf'+i,t));
         assertOk(!mc || (q.a.length === 4 && new Set(visible.map(normalize)).size === 4),'four unique choices');
         assertOk(!/___/.test(q.q),'unfinished prompt');
+        assertOk(!/(?:^|\s)[فوبكل]ـ?[.:،؟]*$/.test(q.q.trim()),'dangling letter at end of prompt');
         const expected = [displayFieldText(q,'q',q.q)];
         const key = getPrimaryVerseKeyForQuestion(q);
         if (key) {
@@ -370,6 +371,10 @@ const runBankPlayback = async (dataset, name) => {
         for (let i=0;i<expected.length;i++) {
           const ok = expected[i].startsWith('@') ? calls[i] === expected[i] :
             !!normalize(expected[i]) && normalize(expected[i]) === normalize(calls[i]) && calls[i].length <= 800;
+          if (!expected[i].startsWith('@')) {
+            const words=expected[i].match(/[ء-يً-ْٰٱ]+/g)||[];
+            assertOk(words.every(w=>/[ً-ْ]/.test(w)),'unpointed word in field '+i+' '+expected[i]);
+          }
           assertOk(ok,'segment '+i+' expected '+expected[i]+' received '+calls[i]);
         }
         stats.questions++; stats[mc?'mc':'tf']++; stats.options += visible.length;

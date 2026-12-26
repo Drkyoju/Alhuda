@@ -1,5 +1,7 @@
 /** Auto-generated — node scripts/build_question_verse_map.mjs */
 window.QUESTION_VERSE_MAP = {
+  "2edfe686-6613-43a0-8168-279537f178a0": "7:138",
+  "6c2b93a9-19f8-b242-62ca-0d95988be23b": "7:138",
   "78eb226a-d98c-ccfc-53bc-5d9fec362c70": "9:60",
   "d4c2155a-db1c-4adc-aa8a-776f7991c93b": "9:60",
   "d510b762-1fe3-2f22-dd1e-88163a00e52b": "103:1",
