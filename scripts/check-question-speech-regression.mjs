@@ -7,7 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')+'/';
 const candidate=root;
 const dbArg=process.argv.find(a=>a.startsWith('--db-dir='));
 const dbDir=dbArg?path.resolve(dbArg.slice(9))+'/':null;
-const loaded=Object.fromEntries(['questions-bank-v311.js','question-verse-map.js','citation-canonical-v338.js','ayah-snippet-map.js','speech-pronunciation-lexicon.js','allah-irab.browser.js','speech-diacritics-core.js','speech-diacritics-map.js','baked-tts.browser.js','alhuda-assets.js','app.js'].map(n=>[n,fs.readFileSync(fs.existsSync(candidate+n)?candidate+n:root+n,'utf8')]))
+const loaded=Object.fromEntries(['lesson-revisions.js','lesson-verses.js','questions-bank-v311.js','question-verse-map.js','citation-canonical-v338.js','ayah-snippet-map.js','speech-pronunciation-lexicon.js','allah-irab.browser.js','speech-diacritics-core.js','speech-diacritics-map.js','baked-tts.browser.js','alhuda-assets.js','app.js'].map(n=>[n,fs.readFileSync(fs.existsSync(candidate+n)?candidate+n:root+n,'utf8')]))
 const mem=()=>{const m=new Map;return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}
 const noop=()=>{}, noNetwork=()=>{throw Error('No network allowed in QA VM')}
 const fake={localStorage:mem(),sessionStorage:mem(),window:null,document:{getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:noop,removeEventListener:noop,createElement:()=>({style:{},setAttribute:noop,dataset:{},classList:{add:noop,remove:noop}}),head:{appendChild:noop},body:{classList:{add:noop,remove:noop},style:{}}},navigator:{onLine:false,userAgent:'QA offline'},location:{href:'http://127.0.0.1/',search:'',hostname:'127.0.0.1'},setTimeout:()=>0,setInterval:()=>0,clearTimeout:noop,clearInterval:noop,queueMicrotask:noop,requestAnimationFrame:()=>0,cancelAnimationFrame:noop,console:{log:noop,debug:noop,warn:noop,error:noop},fetch:noNetwork,Audio:function(){},addEventListener:noop,removeEventListener:noop,AbortController,Blob,URL,TextEncoder,TextDecoder}
@@ -81,7 +81,12 @@ const result=vm.runInContext(`
        if(!speechMatchesDisplay(speech,expected[i])){rowIssues.spokenDifferences++;details.push({issue:'spoken option differs after speech normalization',book:q.book,id:q.id,question:q.q,displayed:expected[i],spoken:speech})}
      }
      if(!speechMatchesDisplay(parts.questionText,q.q)){rowIssues.spokenDifferences++;details.push({issue:'spoken stem differs after speech normalization',book:q.book,id:q.id,question:q.q,spoken:parts.questionText})}
-     const map=SPEECH_BY_QUESTION_ID?.[q.id]||{};
+     const map={...SPEECH_BY_QUESTION_ID?.[q.id], ...VERIFIED_LESSON_PRONUNCIATION[q.id]};
+     const revision=AlhudaLessons.row(q.id)||AlhudaLessons.row(q.bankId);
+     if (revision) {
+       map.q=revision.q;
+       revision.a?.forEach((s,i)=>{map['a'+i]=s});
+     }
      if(!map.q){rowIssues.missingCuratedQ++;c.missingCuratedQuestions++}
      else if(!speechMatchesDisplay(map.q,q.q))rowIssues.curatedMismatches++;
      if(q.type==='mc')for(let i=0;i<q.a.length;i++){if(!map['a'+i])rowIssues.missingCuratedOption++;else if(!speechMatchesDisplay(map['a'+i],q.a[i]))rowIssues.curatedMismatches++}
@@ -104,7 +109,11 @@ const result=vm.runInContext(`
      }
    }catch(e){rowIssues.questionPlanError++;details.push({issue:'runtime exception',book:q.book,id:q.id,question:q.q,message:e.message,stack:e.stack?.slice(0,700)});errorsByType[e.message]=(errorsByType[e.message]||0)+1}
  }
- ok(wordingMarked.length===71&&new Set(wordingMarked).size===71,'exactly 71 unique marked in effective dataset',{book:label,id:'review-count',q:'71'},{actual:wordingMarked.length});
+ ok(!wordingMarked.length,'no unresolved answer-revealing stems',{book:label,id:'review-count',q:'0'},{actual:wordingMarked.length});
+ for(const id of WORDING_REVIEW_IDS){
+   const revised = AlhudaLessons.row(id);
+   ok(!!revised?.q && !needsQuestionWordingReview({id,book:'nawawi',type:'mc',q:revised.q}),'reviewed stem required',{id,book:label});
+ }
  output[label]={wordingMarked,counts,rawCount:allrows.length,effectiveCount:questions.length,uniqueIds:ids.size,options,feedback,mappedVerses,allEnqueuedVerses,rowIssues,errorsByType,details};
  }
  // Regression: attached Arabic marks must never migrate across a word boundary.
@@ -180,7 +189,7 @@ const result=vm.runInContext(`
  audit('bundle',byBook)
  if(Object.values(QA_DB).some(x=>x.length>0)){
    audit('database',QA_DB);
-   exact(JSON.stringify([...output.bundle.wordingMarked].sort()),JSON.stringify([...output.database.wordingMarked].sort()),'same 71 IDs in bundle and cloud');
+   exact(JSON.stringify([...output.bundle.wordingMarked].sort()),JSON.stringify([...output.database.wordingMarked].sort()),'no unresolved markers in bundle or cloud');
  }
  return {assertions,failures,output,allMaps:Object.keys(SPEECH_BY_QUESTION_ID||{}).length}
 })()`,ctx,{timeout:120000})
@@ -269,3 +278,143 @@ console.log('Word-review markers:',Object.fromEntries(Object.entries(result.outp
 
 console.log(JSON.stringify({assertions:result.assertions,failures:result.failures.slice(0,20),failureCount:result.failures.length,output:Object.fromEntries(Object.entries(result.output).map(([k,v])=>[k,{raw:v.rawCount,effective:v.effectiveCount,options:v.options,feedback:v.feedback,diagnostics:v.rowIssues}]))},null,2));
 if(result.failures.length || Object.values(result.output).some(v=>v.rowIssues.spokenDifferences||v.rowIssues.questionPlanError||v.rowIssues.feedbackPlanError))process.exitCode=1;
+
+// Exercise the actual sequencer and production Fish request builder, replacing
+// only the media/network boundaries. Includes a reversed display permutation.
+import { prepareFishTtsText, buildFishTtsBody, DEFAULT_FISH_VOICE_ID } from '../fish-audio-tts.js';
+import { resolveLemmaTtsClip } from '../lemma-tts-clips.js';
+ctx.prepareServerSpeech = text => {
+  const final = prepareFishTtsText(text);
+  const clip = resolveLemmaTtsClip(text) || resolveLemmaTtsClip(final);
+  assert.ok(!/^(shirk|shirk_akbar|uzza|ruqa)\.mp3$/.test(clip?.file || ''));
+  return clip?.spoken || buildFishTtsBody(final, DEFAULT_FISH_VOICE_ID).text;
+};
+assert.equal(new Set(['63','50','70','40'].map(s => prepareFishTtsText(s + ' سنة'))).size, 4);
+assert.equal(prepareFishTtsText('٦٣ سنة'), prepareFishTtsText('63 سنة'));
+assert.ok(prepareFishTtsText('٦٣ سنة').includes('سَنَةً'));
+assert.ok(prepareFishTtsText('شرك').startsWith('شِرْك'));
+const runBankPlayback = async (dataset, name) => {
+  ctx.playbackBank = dataset;
+  const count = await vm.runInContext('(' + (async function () {
+    const errors = [];
+    const stats = {questions:0, mc:0, tf:0, options:0, withAyah:0, ayahs:0, uniqueVerses:0};
+    const keys = new Set();
+    const normalize = s => String(s || '').replace(/ﷺ/g,'صلى الله عليه وسلم').replace(/ﷻ/g,'جل جلاله')
+      .replace(/ـ/g,'').replace(/[^ء-ي٠-٩0-9]/g,'');
+    const assertOk = (ok,msg) => { if (!ok) throw new Error(msg); };
+    let calls = [];
+    let active = false;
+    const play = async s => {
+      assertOk(!active,'overlap');
+      active = true;
+      await Promise.resolve();
+      calls.push(s);
+      active = false;
+    };
+    navigator.onLine = true;
+    voiceOn = voiceReadAnswers = true;
+    TTS_VOICE = TTS_FISH_VOICE;
+    setTimeout = fn => { Promise.resolve().then(fn); return 0; };
+    unlockTtsAudio = () => {};
+    prefetchTtsText = preloadTtsMedia = () => {};
+    fetchQuranAudioObjectUrl = async () => '';
+    speakTextCloud = async text => play(prepareServerSpeech(text));
+    playQuranRecitation = async key => {
+      assertOk(getActiveQuranReciter().key === 'hudhaify','wrong reciter');
+      assertOk(getQuranRecitationUrls(key)[0].includes('reciter=hudhaify'),'wrong URL');
+      await play('@'+key);
+      return ++quranPlayToken;
+    };
+    toastTtsFail = () => { errors.push('unexpected playback failure'); };
+    const pool = [];
+    for (const [book,rows] of Object.entries(playbackBank)) {
+      if (!rows.length) continue;
+      ingestBookQuestions(book,rows);
+      pool.push(...QUESTIONS[book]);
+    }
+    for (const q of pool) {
+      try {
+        state.questions = [q]; state.idx = 0;
+        const mc = q.type === 'mc';
+        const order = mc ? [3,1,0,2] : null;
+        state.displayAnswerOrder = order;
+        const visible = mc ? order.map(i=>displayFieldText(q,'a'+i,q.a[i])) : ['صح','خطأ'];
+        assertOk(!mc || (q.a.length === 4 && new Set(visible.map(normalize)).size === 4),'four unique choices');
+        assertOk(!/___/.test(q.q),'unfinished prompt');
+        const expected = [displayFieldText(q,'q',q.q)];
+        const key = getPrimaryVerseKeyForQuestion(q);
+        if (key) {
+          stats.withAyah++;
+          const verses = getQuestionQuranKeys(q,key);
+          const joined = verses.map(k=>LESSON_VERSES[k]).join(' ۝ ');
+          assertOk(verses.every(k=>!!LESSON_VERSES[k]),'missing local verse '+key);
+          assertOk(formatAyahDisplay(getVerifiedQuranSpan(q)?.text || getLocalAyahSnippet(key)) === '﴿ '+joined+' ﴾','verse altered');
+          assertOk(buildBookCitationHtml(q).includes(joined),'feedback verse altered');
+          for (const v of verses) {
+            expected.push('@'+v); keys.add(v); stats.ayahs++;
+          }
+        }
+        expected.push(...visible);
+        calls = [];
+        await speakQuestion();
+        assertOk(calls.length === expected.length, 'incomplete queue '+calls.length+'/'+expected.length);
+        for (let i=0;i<expected.length;i++) {
+          const ok = expected[i].startsWith('@') ? calls[i] === expected[i] :
+            !!normalize(expected[i]) && normalize(expected[i]) === normalize(calls[i]) && calls[i].length <= 800;
+          assertOk(ok,'segment '+i+' expected '+expected[i]+' received '+calls[i]);
+        }
+        stats.questions++; stats[mc?'mc':'tf']++; stats.options += visible.length;
+      } catch(e) {
+        errors.push(q.id+' '+e.message);
+      }
+    }
+    stats.uniqueVerses = keys.size;
+    const oldFetch = fetch;
+    const el = {matches:()=>true,textContent:''};
+    let deliver;
+    fetch = () => new Promise(resolve=>{deliver=resolve;});
+    const previous = fillAyahTextElements(el,'2:1');
+    await fillAyahTextElements(el,'9:60');
+    deliver({ok:true,json:async()=>({verses:[{verse_key:'2:1',text_uthmani:'قديم'}]})});
+    await previous;
+    assertOk(el.textContent === '﴿ '+LESSON_VERSES['9:60']+' ﴾' && el.textContent.includes('وَٱللَّهُ'),'stale verse or altered nominative');
+    fetch = oldFetch;
+    const q = pool.find(r=>r.type==='mc' && !getPrimaryVerseKeyForQuestion(r));
+    const oldGet = document.getElementById;
+    document.getElementById = id => id==='review-screen' ? {classList:{contains:()=>true}} : null;
+    state.idx=1; state.wrongLog=[{q,picked:q.a[1]}]; state.reviewIdx=0;
+    calls = [];
+    await speakFeedbackOnce(q,q.a[1],null);
+    assertOk(calls.length===4 && normalize(calls[3])===normalize(q.a[q.c]), 'silent review');
+    document.getElementById=oldGet;
+    const example = pool.find(r=>r.type==='mc' && getPrimaryVerseKeyForQuestion(r));
+    state.idx=0; state.questions=[example]; state.displayAnswerOrder=[0,1,2,3];
+    const say = speakTextCloud, recite = playQuranRecitation;
+    calls = [];
+    speakTextCloud = async () => {calls.push('failed'); throw new Error('simulated loss');};
+    toastTtsFail = () => {};
+    await speakQuestion();
+    assertOk(calls.join(',')==='failed,failed,failed','failed stem must not be skipped');
+    speakTextCloud=say;
+    playQuranRecitation=async () => null;
+    calls = []; await speakQuestion();
+    assertOk(calls.length===1,'missing recitation must not skip to choices');
+    playQuranRecitation=recite;
+    calls = []; speakTextCloud=async t=>{await say(t);stopSpeaking();};
+    await speakQuestion();
+    assertOk(calls.length===1,'cancelled question continued');
+    speakTextCloud=say;
+    const reviewed = pool.filter(r=>WORDING_REVIEW_IDS.has(r.id));
+    for (const item of reviewed) {
+      assertOk(!normalize(item.q).includes(normalize(item.a[item.c])),'reveals answer '+item.id);
+    }
+    return {stats,errors};
+  }).toString() + ')()',ctx,{timeout:120000});
+  console.log('Playback '+name+' '+JSON.stringify(count.stats));
+  assert.equal(count.errors.length,0,JSON.stringify(count.errors.slice(0,12)));
+  return count.stats;
+};
+const bankStats = await runBankPlayback(raw,'bundle');
+assert.equal(bankStats.questions,Object.values(raw).flat().length);
+assert.equal(bankStats.uniqueVerses,35);
+if (Object.values(DB).some(rows=>rows.length)) await runBankPlayback(DB,'database');

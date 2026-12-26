@@ -4,13 +4,17 @@
 // On install we skipWaiting() so players leave stale UI (e.g. old «شرح» block)
 // without needing a manual toast tap. clients.claim() on activate.
 
-const CACHE = 'alhuda-v389';
-// Keep install precache lean — large speech-diacritics-map.js loads on demand.
+const CACHE = 'alhuda-v390';
+// Precache both the quiz and its pronunciation data for repeat visits.
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './citation-canonical-v338.js',
+  './lesson-revisions.js',
+  './lesson-verses.js',
+  './alhuda-assets.js',
+  './speech-diacritics-map.js',
   './question-verse-map.js',
   './ayah-snippet-map.js',
   './speech-pronunciation-lexicon.js',
@@ -18,7 +22,7 @@ const ASSETS = [
   './baked-tts.browser.js',
   './speech-diacritics-core.js',
   './questions-bank-v311.js',
-  './version-v389.js',
+  './version-v390.js',
   './app.js',
   './auth.js',
   './platform.js',
@@ -35,7 +39,7 @@ const ASSETS = [
   './fonts/tajawal-arabic-700-normal.woff2',
 ];
 
-const VERSION = 'v359';
+const VERSION = CACHE.replace('alhuda-', '');
 
 self.addEventListener('message', (e) => {
   if (e.data === 'SKIP_WAITING') self.skipWaiting();

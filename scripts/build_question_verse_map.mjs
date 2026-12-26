@@ -300,7 +300,30 @@ function surahFromCorrectOption(row) {
 }
 
 const sqlQuotes = sqlQuotesById();
-const mapping = { ...MANUAL };
+const mapping = { ...MANUAL,
+  "3c2dca5b-9bbb-c924-b7b3-30d829990edd": "51:56",
+  "2b205783-bc0c-749a-2898-854ddddf8f65": "108:2",
+  "569e7192-7b3b-3027-e0b6-ec7e9b70296f": "6:82",
+  "da5fd343-b6f1-ca1f-0ac7-4e9d3b3eeede": "108:2",
+  "dcf033d4-6c85-39f2-fbc3-c564255e8f7a": "6:82",
+  "c134a6e9-d0a8-9643-3943-267e128ea448": "6:82",
+  "57609348-66fa-19c8-6db5-4f13174e5c6e": "74:1",
+  "a0843318-ca13-4eb8-8738-14b57dcb6919": "4:142",
+  "938d1c1c-8f81-a6e2-2c57-9300c66dd7d8": "2:102",
+  "27b4b080-cbd4-86d0-3038-c0d0ce2ade61": "9:66",
+  "5ad52d9e-878d-9cff-5c86-676aa7551f7f": "34:23",
+  "89818f30-b836-8da4-21a9-f9010f5b8dc8": "6:153",
+  "e7bdf5fb-5aca-ead8-d265-89ed6e5a9b3a": "9:65",
+  "56d84e5c-b1b8-4f05-b1f1-3c73e0ff1e31": "6:153",
+  "1e67431e-be17-46f1-b433-cf855176e811": "108:2",
+  "5d63fb7b-d138-4778-86f3-7c3442e87891": "6:82",
+  "b42b1df1-5c07-40cf-b230-90e3f2a28e68": "34:23",
+  "b8b6777f-0baa-4cf0-b2f9-48a62be0439b": "9:65",
+  "6a607ce4-658c-424f-ae9b-a2c88dfeafeb": "53:19",
+  "48ee7845-f5f6-4d90-9da0-6f890e9ca6dc": "108:2",
+  "aaa355d9-0fe7-43f7-a21e-1f812b517162": "2:102",
+  "a2c8e47d-a2f4-47f0-be94-239e2326c8e1": "9:66",
+};
 const snippetMap = { ...KNOWN_SNIPPETS };
 
 for (const row of db) {

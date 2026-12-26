@@ -1,5 +1,6 @@
 /** Fish Audio text-to-speech — sole lesson TTS provider (Quran stays Hudhaify). */
 
+import './lesson-revisions.js';
 import { fixAllahIrabInText } from './allah-irab.js';
 
 /**
@@ -311,7 +312,31 @@ export function fixSlaveWomanAmah(text) {
   );
 }
 
+const spokenAges = { 63:'ثَلَاثٌ وَسِتُّونَ', 50:'خَمْسُونَ', 70:'سَبْعُونَ', 40:'أَرْبَعُونَ' };
+const spokenLemmas = {
+  'شرك':'شِرْكْ', 'شرك أكبر':'شِرْكٌ أَكْبَرْ', 'شرك أصغر':'شِرْكٌ أَصْغَرْ',
+  'الشرك الأكبر':'الشِّرْكُ الْأَكْبَرْ', 'رقى':'رُقًى', 'العزى':'الْعُزَّى',
+  'إكراه':'إِكْرَاهْ',
+};
+
 export function prepareFishTtsText(text) {
+  const precise = globalThis.AlhudaLessons.speech(String(text || '').trim());
+  if (precise) return precise;
+  // Support old clients that still submit numbers. Never let a numeral collapse
+  // to the short religious lemma سُنّة.
+  const key = bareArabicKey(text).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  if (spokenLemmas[key]) return spokenLemmas[key];
+  const age = key.match(/^(63|50|70|40) سنة$/);
+  if (age) return spokenAges[age[1]] + ' سَنَةً';
+  if (key === 'النبي عاش 63 سنة') return 'النَّبِيُّ عَاشَ ثَلَاثًا وَسِتِّينَ سَنَةً';
+  if (key === 'لأنها 3 فصول') return 'لِأَنَّهَا ثَلَاثَةُ فُصُولٍ';
+  if (key === 'لأنها 3 أدلة') return 'لِأَنَّهَا ثَلَاثَةُ أَدِلَّةٍ';
+  if (key === 'لأنها 3 مؤلفين') return 'لِأَنَّهَا ثَلَاثَةُ مُؤَلِّفِينَ';
+  // Protect intact, vocalized lesson fields from the generic short-word and
+  // legacy per-token stripping policies. They cannot infer context from a lemma.
+  if (!/[0-9٠-٩]/.test(key) && globalThis.AlhudaLessons.pointed(text)) {
+    return stripTtsPunctuation(globalThis.AlhudaLessons.spoken(text));
+  }
   // Preserve formation (harakat); expand honorifics; drop marks spoken as words.
   // NEVER strip mid-word harakat — Fish needs tashkeel to avoid «اللاه» / mangled iʿrāb.
   let s = String(text || '');
