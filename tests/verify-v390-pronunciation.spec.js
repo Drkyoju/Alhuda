@@ -14,8 +14,8 @@ test('secondary Arabic speech check of public v390 quiz prompts',async({request}
   const run=(cmd,args,env={})=>execFileSync(cmd,args,{cwd:dir,stdio:'inherit',timeout:200000,env:{PATH:process.env.PATH,HOME:dir,OMP_NUM_THREADS:'3',HF_HUB_DISABLE_XET:'1',HF_HUB_DISABLE_TELEMETRY:'1',HF_HUB_DOWNLOAD_TIMEOUT:'90',...env}});
   try {
     run('python3',['-m','venv','env']);
-    run('env/bin/pip',['install','--disable-pip-version-check','-q','faster-whisper==1.2.1']);
-    run('env/bin/python',['-c','from faster_whisper import WhisperModel; WhisperModel("small",device="cpu",compute_type="int8",cpu_threads=3)']);
+    run('env/bin/pip',['install','--disable-pip-version-check','-q','faster-whisper==1.2.1','miniaudio>=1.64,<2']);
+    run('env/bin/python',['-c','import numpy, miniaudio; assert miniaudio.SampleFormat.FLOAT32; from faster_whisper import WhisperModel; WhisperModel("small",device="cpu",compute_type="int8",cpu_threads=3)']);
     const rows=[];
     for(const [i,fields] of samples.entries()){
       for(const [j,text] of fields.entries()){
@@ -32,10 +32,11 @@ test('secondary Arabic speech check of public v390 quiz prompts',async({request}
     fs.writeFileSync(path.join(dir,'rows.json'),JSON.stringify(rows));
     run('env/bin/python',['-c',[
       'from faster_whisper import WhisperModel',
-      'import json, re',
+      'import json, re, miniaudio, numpy as np',
       'm=WhisperModel("small",device="cpu",compute_type="int8",cpu_threads=3,local_files_only=True)',
       'for item in json.load(open("rows.json")):',
-      '    seg,info=m.transcribe(item["id"]+".mp3",language="ar",beam_size=4,condition_on_previous_text=False,temperature=0,vad_filter=False)',
+       '    pcm=np.asarray(miniaudio.decode_file(item["id"]+".mp3",output_format=miniaudio.SampleFormat.FLOAT32,nchannels=1,sample_rate=16000).samples,dtype=np.float32)',
+      '    seg,info=m.transcribe(pcm,language="ar",beam_size=4,condition_on_previous_text=False,temperature=0,vad_filter=False)',
       '    text=" ".join(s.text for s in seg).strip()',
       '    print("ASR",item["id"],round(info.duration,2),re.sub("[ً-ْٰ]","",item["text"]),"|",re.sub("[^ء-يً-ْٰ٠-٩0-9 ]","",text)[:180],flush=True)'
     ].join('\n')]);
