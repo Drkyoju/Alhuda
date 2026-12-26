@@ -373,6 +373,7 @@ const runBankPlayback = async (dataset, name) => {
     const el = {matches:()=>true,textContent:''};
     let deliver;
     fetch = () => new Promise(resolve=>{deliver=resolve;});
+    ayahTextCache.delete('2:1');
     const previous = fillAyahTextElements(el,'2:1');
     await fillAyahTextElements(el,'9:60');
     deliver({ok:true,json:async()=>({verses:[{verse_key:'2:1',text_uthmani:'قديم'}]})});
@@ -416,5 +417,5 @@ const runBankPlayback = async (dataset, name) => {
 };
 const bankStats = await runBankPlayback(raw,'bundle');
 assert.equal(bankStats.questions,Object.values(raw).flat().length);
-assert.equal(bankStats.uniqueVerses,35);
+assert.equal(bankStats.uniqueVerses,39);
 if (Object.values(DB).some(rows=>rows.length)) await runBankPlayback(DB,'database');

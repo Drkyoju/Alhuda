@@ -5233,6 +5233,9 @@ async function playTtsElement(btn, playbackRate = TTS_DEFAULT_PLAYBACK_RATE, onS
   } catch (first) {
     assertTtsSpeakToken(speakToken);
     if (String(first?.message || '') === 'audio stalled') throw first;
+    // pause() before play() settles rejects play() with AbortError. It is
+    // not an autoplay permission failure. Retrying here would restart a stopped clip.
+    if (first?.name === 'AbortError' && el.paused) throw new Error('lesson audio interrupted');
     const src = el.src;
     unlockTtsAudio();
     assertTtsSpeakToken(speakToken);
@@ -6506,7 +6509,7 @@ function looksLikeBookCitationText(text) {
 function getCleanExplanationText(q) {
   let raw = String(q?.exp || '').trim();
   if (!raw || raw.length < 8 || isWorksheetCitation(raw)) return '';
-  // Drop answer-label lead-ins so the remaining prose can sit under الاستشهاد.
+  // Drop answer-label lead-ins from explanations.
   raw = raw
     .replace(/^الإجابة\s*الصحيحة\s*[:：]?\s*[^.!؟\n]{0,80}[.!؟]\s*/i, '')
     .replace(/^العبارة\s*(غير\s*)?صحيحة\s*[.!؟]?\s*/i, '')
@@ -6534,6 +6537,8 @@ function getCleanExplanationText(q) {
  * Do NOT pull explanation snippets here — full explanation is handled in getCitationBodyText.
  */
 function findBookCitation(q) {
+  const sourceId = window.AlhudaLessons?.canonical(q?.bankId || q?.id);
+  if (sourceId === 'b5fecca4-b8fe-63ec-28fd-4087d1f6a403' || sourceId === 'b0d7fe00-2b72-a49e-2c28-309dd65fa569') return '';
   const rejectAsAnswerOnly = (text) => {
     const bare = normalizeArabicForMatch(String(text || '').replace(/^«|»$/g, ''));
     if (!bare || bare.length < 3) return true;
@@ -6600,7 +6605,6 @@ function getBookQuoteOnly(q) {
  * 2) Otherwise the FULL explanation text (never leave empty book-title-only)
  */
 function getCitationBodyText(q) {
-  if (window.AlhudaLessons?.row(q?.id)?.a && !q.exp && !q.quote) return '';
   const book = findBookCitation(q);
   if (book) return book;
   const exp = getCleanExplanationText(q);
@@ -6630,8 +6634,9 @@ function buildCitationMetaInline(q, { verseKey = '', showedAyah = false } = {}) 
   return `<span class="book-cite-meta"> · ${parts.join(' · ')}</span>`;
 }
 
-// Source-verified consecutive passages only (Quran 53:19–20, 74:1–2, 103:1–3).
+// Source-verified consecutive passages only (Quran 9:65–66, 53:19–20, 74:1–2, 103:1–3).
 const VERIFIED_QURAN_SPANS = [
+  { keys: ['9:65','9:66'], ids: ["1e0f8eb8-fb5d-489e-9d37-f0572539b34e", "a22ef60a-3ecb-45e2-a127-af2c81a6db99"], label: 'التوبة ٦٥–٦٦' },
   { keys: ['53:19','53:20'], ids: ['94c4e444-476e-50ec-1160-472655b5cfed','7553099d-8f57-26fe-d67f-1169936f4a29','6a607ce4-658c-424f-ae9b-a2c88dfeafeb','cf9d9880-aa01-496c-9b11-28ea8dccbb08'], label: 'النجم ١٩–٢٠' },
   { keys: ['74:1','74:2'], ids: ['57609348-66fa-19c8-6db5-4f13174e5c6e','bb712df7-5aa7-7e07-7cd8-89a90d6efb19','445f59e9-9003-48d1-88b1-df671eddbbfd','489d8450-b71e-4eab-8653-8af373f67d0d'], label: 'المدثر ١–٢' },
   { keys: ['103:1','103:2','103:3'], ids: ['d510b762-1fe3-2f22-dd1e-88163a00e52b','63c2cfd9-1172-45ec-b2af-f28925cc1053'], label: 'العصر ١–٣' }
@@ -7103,13 +7108,18 @@ function applyVerifiedQuestionCorrections(q) {
     const revised = { ...q, ...revision };
     if (revision.a) {
       revised.a = revision.a.slice();
-      // Old completion answers do not explain a rewritten comprehension question.
-      if (q.id !== 'b3ed2d52-6441-4845-ad3d-cc8cfc2a0f9b') {
-        revised.exp = '';
-        revised.quote = '';
-      } else {
+      // Keep relevant evidence. A fragment from a previous completion exercise
+      // may no longer answer the new prompt and must not be displayed.
+      const key = window.AlhudaLessons.canonical(q.bankId || q.id);
+      if (key === '5857fb36-2fdb-85e1-d433-933632aa6394') {
         revised.exp = 'صدرك؛ كما في حديث النواس بن سمعان رضي الله عنه (رواه مسلم).';
         revised.quote = 'البر حسن الخلق، والإثم ما حاك في صدرك';
+      } else if (key === 'b0d7fe00-2b72-a49e-2c28-309dd65fa569') {
+        revised.exp = 'فرض الله خمس صلوات في كل يوم وليلة.';
+        revised.quote = '';
+      } else if (key === 'b5fecca4-b8fe-63ec-28fd-4087d1f6a403') {
+        revised.exp = 'قال النبي ﷺ للرجل الذي قام بعد عكاشة «سبقك بها عكاشة».';
+        revised.quote = 'سبقك بها عكاشة';
       }
     }
     return revised;

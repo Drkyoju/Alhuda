@@ -139,8 +139,8 @@ test('cloud question playback uses the current Arabic bank', async ({request}) =
       fs.writeFileSync(path.join(dir,'questions-db-'+book+'.json'),JSON.stringify(rows));
       console.log(book+' Arabic questions '+rows.length);
     }
-    const report = execFileSync(process.execPath,['scripts/check-question-speech-regression.mjs','--db-dir='+dir],{encoding:'utf8',timeout:150000});
-    console.log(report.split('\n').filter(line=>line.startsWith('Playback ')).join('\n'));
+    execFileSync(process.execPath,['scripts/check-question-speech-regression.mjs','--db-dir='+dir],{encoding:'utf8',timeout:150000,stdio:'inherit'});
+
   } finally {
     fs.rmSync(dir,{recursive:true,force:true});
   }
