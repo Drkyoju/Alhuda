@@ -350,6 +350,9 @@ const runBankPlayback = async (dataset, name) => {
         const visible = mc ? order.map(i=>displayFieldText(q,'a'+i,q.a[i])) : ['صح','خطأ'].map((t,i)=>displayFieldText(q,'tf'+i,t));
         assertOk(!mc || (q.a.length === 4 && new Set(visible.map(normalize)).size === 4),'four unique choices');
         assertOk(!/___/.test(q.q),'unfinished prompt');
+        for (const label of visible) {
+          assertOk(!['شرك','الشرك','الزنا','اللهوواللعب'].includes(normalize(label)),'ambiguous standalone option '+label);
+        }
         assertOk(!/(?:^|\s)[فوبكل]ـ?[.:،؟]*$/.test(q.q.trim()),'dangling letter at end of prompt');
         const expected = [displayFieldText(q,'q',q.q)];
         const key = getPrimaryVerseKeyForQuestion(q);

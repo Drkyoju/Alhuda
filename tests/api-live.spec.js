@@ -181,17 +181,18 @@ test('deployed voice reads a full question and four distinct age choices', async
   test.skip(!runLive || !enforceNewVoice,'Only check after rollout');
   test.setTimeout(120000);
   const html = await (await request.get(base+'/')).text();
-  expect(html).toContain('lesson-revisions.js');
+  expect(html).toContain('lesson-revisions.js?v='+require('node:fs').readFileSync(require('node:path').join(__dirname,'../version.js'),'utf8').match(/sw:\s*(\d+)/)[1]);
   const vm = require('node:vm');
   const context = {};
   const src = await request.get(base+'/lesson-revisions.js');
   expect(src.ok()).toBeTruthy();
   vm.runInNewContext(await src.text(),context);
   const row = context.AlhudaLessons.row('3de5c20f-1bb6-4549-b43b-be29806bc6f8');
+  expect(context.AlhudaLessons.row('16ecb0b3-3e5e-4823-ac0f-7440174c37e1').a[2]).toBe('بِأَدَاءِ الزَّكَاةِ');
   const unique = new Set();
   for (const field of [row.q, ...row.a]) {
     const text = context.AlhudaLessons.speech(field);
-    const ticket = await request.post(base+'/api/tts-ticket',{data:{text}});
+    const ticket = await request.post(base+'/api/tts-ticket',{data:{text,speed:field===row.q?1.08:1.12}});
     expect(ticket.status()).toBe(200);
     const res = await request.get(base+'/api/tts',{params:{ticket:(await ticket.json()).ticket}});
     expect(res.status()).toBe(200);
