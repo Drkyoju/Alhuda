@@ -3990,7 +3990,7 @@ function buildFeedbackSpeechPlan(q, wrongText) {
       return;
     }
     const speech = diacritizeFieldText(q, text);
-    if (speech) plan.push({ type: 'tts', text: speech });
+    if (speech) plan.push({ type: 'tts', text: speech, fishSpeed: TTS_FISH_SPEED_ANSWER });
   };
   const wrong = String(wrongText || '').trim();
   if (wrong) {
@@ -4107,6 +4107,7 @@ async function speakFeedbackOnce(q, wrongText, btn) {
           const clean = prepareTtsPayload(seg.text) || stripForSpeech(seg.text);
           if (clean) await speakTtsSegment(clean, btn, {
             alreadyPrepared: true,
+            fishSpeed: seg.fishSpeed ?? TTS_FISH_SPEED_QUESTION,
             speakToken: token,
             expectQuestionId: q.id,
           });
