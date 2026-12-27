@@ -316,6 +316,16 @@ async function requestSpeechWithBackoff(request, res) {
   }
 }
 
+// Only reviewed complete lines at their original narration speed.
+const reviewedAudio = new Map(Object.entries(JSON.parse(
+  fs.readFileSync(new URL('./tts-lemma-clips/reviewed.json', import.meta.url), 'utf8')
+)).map(([key, value]) => [key, { speed: value.speed, bytes: Buffer.from(value.audio, 'base64') }]));
+function reviewedSpeech(raw, speed) {
+  const key = raw.replace(/[^ء-ي ]/gu, '').trim();
+  const clip = reviewedAudio.get(key);
+  return clip && clip.speed === Number(speed) ? clip.bytes : null;
+}
+
 async function handleTts(req, res, textRaw, speedRaw) {
   if (rejectCrossSiteTts(req, res)) return;
   setCors(res, req);
@@ -328,6 +338,17 @@ async function handleTts(req, res, textRaw, speedRaw) {
   const text = prepareFishTtsText(textRaw);
   if (!text) return sendJson(res, 400, { ok: false, error: 'Empty after punctuation strip' });
   if (text.length > TTS_MAX_CHARS) return sendJson(res, 400, { ok: false, error: 'Text too long' });
+
+  const reviewed = reviewedSpeech(textRaw, speedRaw);
+  if (reviewed) {
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
+    res.setHeader('X-TTS-Model', 'lemma-clip');
+    res.setHeader('X-TTS-Voice', LEMMA_CLIP_VOICE_ID);
+    res.setHeader('X-TTS-Speed', String(Number(speedRaw)));
+    return res.send(reviewed);
+  }
 
   // Lemma clips first — ذباب (ذ/د→دباب) and لا ضرر (merge→اللاضر) where live Fish is unreliable.
   const lemmaClip =
