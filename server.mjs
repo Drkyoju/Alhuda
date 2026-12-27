@@ -6,7 +6,27 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+async function sendSpeechStream(stream, res) {
+  const source = stream && typeof stream.getReader === 'function'
+    ? Readable.fromWeb(stream)
+    : Readable.from(stream instanceof Uint8Array ? [stream] : stream);
+  let bytes = 0;
+  const guard = new Transform({
+    transform(chunk, encoding, done) {
+      bytes += chunk.length;
+      done(null, chunk);
+    },
+    flush(done) {
+      done(bytes ? null : new Error('Empty speech stream'));
+    },
+  });
+  // Never finish a broken audio response as a cacheable success.
+  await pipeline(source, guard, res);
+}
+
+
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {
@@ -340,18 +360,12 @@ async function handleTts(req, res, textRaw, speedRaw) {
     res.setHeader('X-TTS-Allah', 'fish-nfc-irab');
     if (fishOpts.speed != null) res.setHeader('X-TTS-Speed', String(fishOpts.speed));
 
-    if (stream && typeof stream.getReader === 'function') {
-      Readable.fromWeb(stream).pipe(res);
-    } else if (Buffer.isBuffer(stream) || stream instanceof Uint8Array) {
-      res.send(Buffer.from(stream));
-    } else {
-      Readable.from(stream).pipe(res);
-    }
+    await sendSpeechStream(stream, res);
   } catch (err) {
     console.warn('[tts]', err);
     bumpApiError('tts', 502);
     const msg = String(err?.message || 'TTS failed').slice(0, 200);
-    if (!res.headersSent) sendJson(res, 502, { ok: false, error: msg });
+    if (!res.headersSent && !res.destroyed) sendJson(res, 502, { ok: false, error: msg });
   }
 }
 
