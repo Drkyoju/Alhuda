@@ -302,6 +302,20 @@ app.get('/api/tts-status', (req, res) => {
   });
 });
 
+async function requestSpeechWithBackoff(request, res) {
+  // Fish rejects excess simultaneous generations before sending audio.
+  // Retry only that explicit rejection, never an interrupted/billable stream.
+  for (let attempt = 0; ; attempt++) {
+    if (res.destroyed || res.writableEnded) return null;
+    try {
+      return await request();
+    } catch (error) {
+      if (attempt >= 3 || !/^Fish TTS 429:/.test(error?.message || '')) throw error;
+      await new Promise(resolve => setTimeout(resolve, 400 * 2 ** attempt + Math.floor(Math.random() * 200)));
+    }
+  }
+}
+
 async function handleTts(req, res, textRaw, speedRaw) {
   if (rejectCrossSiteTts(req, res)) return;
   setCors(res, req);
@@ -347,7 +361,10 @@ async function handleTts(req, res, textRaw, speedRaw) {
       Number.isFinite(reqSpeed) && reqSpeed >= 0.5 && reqSpeed <= 2
         ? { speed: reqSpeed }
         : {};
-    const stream = await synthesizeFishArabicSpeech(textRaw, fishVoice, env, fishOpts);
+    const stream = await requestSpeechWithBackoff(
+      () => synthesizeFishArabicSpeech(textRaw, fishVoice, env, fishOpts), res
+    );
+    if (!stream) return;
     res.status(200);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'private, max-age=86400');
