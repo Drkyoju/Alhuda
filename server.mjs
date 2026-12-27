@@ -339,14 +339,14 @@ async function handleTts(req, res, textRaw, speedRaw) {
   if (!text) return sendJson(res, 400, { ok: false, error: 'Empty after punctuation strip' });
   if (text.length > TTS_MAX_CHARS) return sendJson(res, 400, { ok: false, error: 'Text too long' });
 
-  const reviewed = reviewedSpeech(textRaw, speedRaw);
+  const reviewed = reviewedSpeech(textRaw, speedRaw === undefined ? 1.08 : speedRaw);
   if (reviewed) {
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
     res.setHeader('X-TTS-Model', 'lemma-clip');
     res.setHeader('X-TTS-Voice', LEMMA_CLIP_VOICE_ID);
-    res.setHeader('X-TTS-Speed', String(Number(speedRaw)));
+    res.setHeader('X-TTS-Speed', String(Number(speedRaw ?? 1.08)));
     return res.send(reviewed);
   }
 
