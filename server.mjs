@@ -435,12 +435,31 @@ app.post('/api/tts', (req, res) => {
   return handleTts(req, res, text, req.body?.speed);
 });
 
+function verseNumber(value) {
+  if (typeof value !== 'string') return 0;
+  const digits = value.trim().replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) % 16));
+  return /^[0-9]{1,3}$/.test(digits) ? Number(digits) : 0;
+}
+
+// Warm-up and playback can race. Share only requests for the same recording.
+const pendingVerses = new Map();
+function loadVerse(cacheKey, surah, ayah) {
+  if (!pendingVerses.has(cacheKey)) {
+    const work = fetchQuranMp3(surah, ayah).then(buf => {
+      quranCacheSet(cacheKey, buf);
+      return buf;
+    }).finally(() => pendingVerses.delete(cacheKey));
+    pendingVerses.set(cacheKey, work);
+  }
+  return pendingVerses.get(cacheKey);
+}
+
 app.get('/api/quran-audio', async (req, res) => {
   setCors(res, req, 'GET, OPTIONS');
   if (!rateLimit(req, 'quran-audio', 60, 60000)) return rateLimited(res, req);
 
-  const surah = parseInt(String(req.query.surah || '0'), 10);
-  const ayah = parseInt(String(req.query.ayah || '0'), 10);
+  const surah = verseNumber(req.query.surah);
+  const ayah = verseNumber(req.query.ayah);
   const reciterKey = 'hudhaify';
   if (!surah || !ayah || ayah > (SURAH_AYAH_COUNTS_W[surah - 1] || 0)) {
     bumpApiError('quran', 400);
@@ -459,8 +478,7 @@ app.get('/api/quran-audio', async (req, res) => {
   }
 
   try {
-    const buf = await fetchQuranMp3(surah, ayah);
-    quranCacheSet(cacheKey, buf);
+    const buf = await loadVerse(cacheKey, surah, ayah);
     res.status(200);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
@@ -487,8 +505,7 @@ app.get('/api/quran-warm', async (req, res) => {
       continue;
     }
     try {
-      const buf = await fetchQuranMp3(surah, ayah);
-      quranCacheSet(cacheKey, buf);
+      await loadVerse(cacheKey, surah, ayah);
       warmed += 1;
     } catch {
       bumpApiError('quran', 'warm-fail');
