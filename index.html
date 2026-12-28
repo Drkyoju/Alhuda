@@ -537,6 +537,14 @@ body.login-mode #login-screen .login-card{display:flex!important}
         <label for="study-index" style="display:block;margin:12px 0 4px">انتقل إلى سؤال حسب تقييمك</label>
         <select id="study-index" style="width:100%;max-width:100%;min-height:44px;font:inherit;color:#163d31;background:white;border:1px solid #68786d;border-radius:8px"></select>
         <p id="study-next-step" style="font-size:.94rem;line-height:1.65"></p>
+        <details style="margin-top:12px">
+          <summary style="cursor:pointer;padding:10px 0">حفظ تقييماتي واستعادتها</summary>
+          <p>احفظ التقييمات والعلامات على جهازك دون اسمك أو إجاباتك. يمكنك استعادتها عند ظهور الأسئلة نفسها بالترتيب نفسه. لا يحفظ الملف الجولة ذاتها.</p>
+          <button type="button" class="btn btn-white btn-sm" id="study-save">تنزيل التقييمات</button>
+          <input type="file" id="study-file" accept=".json,application/json" hidden>
+          <button type="button" class="btn btn-white btn-sm" id="study-load">استعادة من ملف</button>
+          <p role="status" id="study-file-status"></p>
+        </details>
       </fieldset>
       <p id="recall-status" role="status"></p>
       <button class="btn btn-sm btn-white" onclick="exitReview()" style="width:100%;margin-top:8px;">إنهاء المراجعة</button>
@@ -753,6 +761,50 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(ratings.get(item)===value)ratings.delete(item);else ratings.set(item,value);
     sync();
   }
+  const save=id('study-save'),load=id('study-load'),file=id('study-file'),status=id('study-file-status');
+  async function transfer(input){
+    if(save.disabled)return;
+    save.disabled=load.disabled=true;
+    status.textContent='جارٍ مطابقة الأسئلة…';
+    try{
+      const items=state.wrongLog.slice();
+      if(!items.length||items.length>5000||items.some(x=>typeof x.q?.q!=='string'||!x.q.q.trim()))throw Error();
+      const snapshot=()=>items.map(x=>[ratings.get(x)||'pending',marked.has(x)]);
+      const before=snapshot();
+      const key=()=>JSON.stringify(items.map(x=>[x.q.id??null,x.q.q]));
+      const questions=key();
+      const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(questions));
+      const signature=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+      let data;
+      if(input){
+        if(!input.size||input.size>256000)throw Error();
+        data=JSON.parse(await input.text());
+        if(data?.type!=='huda-review-v1'||data.signature!==signature||!Array.isArray(data.rows)||data.rows.length!==items.length||
+          !data.rows.every(row=>Array.isArray(row)&&row.length===2&&['pending','known','again'].includes(row[0])&&typeof row[1]==='boolean'))throw Error();
+      }
+      if(state.wrongLog.length!==items.length||items.some((item,i)=>state.wrongLog[i]!==item)||questions!==key()||JSON.stringify(snapshot())!==JSON.stringify(before))throw Error();
+      if(input){
+        if(!confirm('استبدال تقييمات هذه الجولة وعلاماتها بما في الملف؟')){status.textContent='لم تتغيّر تقييماتك.';return}
+        items.forEach((item,i)=>{
+          const [rating,flag]=data.rows[i];
+          if(rating==='pending')ratings.delete(item);else ratings.set(item,rating);
+          if(flag)marked.add(item);else marked.delete(item);
+        });
+        sync();status.textContent='استعدت تقييمات الجولة وعلاماتها.';
+      }else{
+        const blob=new Blob([JSON.stringify({type:'huda-review-v1',signature,rows:before})],{type:'application/json'});
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(blob);a.download='huda-review.json';
+        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        status.textContent='طلبنا تنزيل ملف التقييمات. تأكد من حفظه على جهازك.';
+      }
+    }catch{
+      status.textContent=input?'تعذّرت الاستعادة. تأكد من الملف وتطابق أسئلة الجولة وترتيبها.':'تعذّر إعداد الملف. أعد المحاولة من صفحة المراجعة.';
+    }finally{save.disabled=load.disabled=false}
+  }
+  save.onclick=()=>transfer();
+  load.onclick=()=>file.click();
+  file.onchange=()=>{const selected=file.files[0];file.value='';if(selected)transfer(selected)};
   known.onclick=()=>rate('known');
   again.onclick=()=>rate('again');
   id('study-index').onchange=e=>move(Number(e.target.value));
