@@ -533,6 +533,10 @@ body.login-mode #login-screen .login-card{display:flex!important}
         <progress id="study-progress" max="1" value="0" aria-label="الأسئلة التي تذكّرت إجابتها" style="display:block;width:100%;margin:12px 0;accent-color:#12513e"></progress>
         <p id="study-report" role="status"></p>
         <button type="button" id="study-focus" class="btn btn-white btn-sm">تدرّب على سؤال صعب</button>
+        <button type="button" id="study-pending" class="btn btn-white btn-sm">راجع سؤالًا دون تقييم</button>
+        <label for="study-index" style="display:block;margin:12px 0 4px">انتقل إلى سؤال حسب تقييمك</label>
+        <select id="study-index" style="width:100%;max-width:100%;min-height:44px;font:inherit;color:#163d31;background:white;border:1px solid #68786d;border-radius:8px"></select>
+        <p id="study-next-step" style="font-size:.94rem;line-height:1.65"></p>
       </fieldset>
       <p id="recall-status" role="status"></p>
       <button class="btn btn-sm btn-white" onclick="exitReview()" style="width:100%;margin-top:8px;">إنهاء المراجعة</button>
@@ -705,6 +709,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     again.setAttribute('aria-pressed',String(ratings.get(item)==='again'));
     known.disabled=again.disabled=screen.classList.contains('recalling');
     focus.disabled=!difficult;
+    const remaining=list.length-learned-difficult;
+    id('study-pending').disabled=remaining===0;
+    id('study-next-step').textContent=remaining?'اختر سؤالًا دون تقييم لتجربته قبل عرض التصحيح.':difficult?'قيّمت كل الأسئلة. أعد التدريب على الأسئلة الصعبة.':'تذكّرت جميع الإجابات حسب تقييمك. يمكنك إنهاء المراجعة.';
+    const index=id('study-index');
+    const options=list.map((q,i)=>{
+      const rating=ratings.get(q);
+      const status=rating==='known'?'تذكّرت الإجابة':rating==='again'?'أحتاج لتدريب':'دون تقييم';
+      return new Option('سؤال '+(i+1)+' · '+status+(marked.has(q)?' · محدّد':''),String(i));
+    });
+    index.replaceChildren(...options);
+    index.value=String(state.reviewIdx);
     id('study-progress').max=list.length;
     id('study-progress').value=learned;
     id('study-report').textContent='تذكّرت '+learned+' من '+list.length+'، تحتاج لتدريب '+difficult+'، دون تقييم '+(list.length-learned-difficult)+(known.disabled?' · اعرض التصحيح للتقييم':'');
@@ -740,11 +755,14 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   known.onclick=()=>rate('known');
   again.onclick=()=>rate('again');
-  focus.onclick=()=>{
+  id('study-index').onchange=e=>move(Number(e.target.value));
+  id('study-pending').onclick=()=>practice(undefined);
+  focus.onclick=()=>practice('again');
+  function practice(rating){
     const list=state.wrongLog;
     for(let offset=1;offset<=list.length;offset++){
       const i=(state.reviewIdx+offset)%list.length;
-      if(ratings.get(list[i])!=='again')continue;
+      if(ratings.get(list[i])!==rating)continue;
       if(!screen.classList.contains('recalling'))button.click();
       move(i);return;
     }
