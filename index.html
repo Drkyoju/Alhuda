@@ -524,6 +524,16 @@ body.login-mode #login-screen .login-card{display:flex!important}
         <button type="button" class="btn btn-white btn-sm" id="recall-prev">السابق</button>
         <button type="button" class="btn btn-white btn-sm" id="recall-jump">السؤال المحدّد التالي</button>
       </div>
+      <fieldset id="study-feedback" style="border:1px solid #aaa9;border-radius:12px;padding:12px;margin:16px 0;min-width:0">
+        <legend>بعد قراءة التصحيح، كيف كان تذكّرك؟</legend>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" id="study-known" class="btn btn-white btn-sm" aria-pressed="false">تذكّرت الإجابة</button>
+          <button type="button" id="study-again" class="btn btn-white btn-sm" aria-pressed="false">أحتاج لتدريب</button>
+        </div>
+        <progress id="study-progress" max="1" value="0" aria-label="الأسئلة التي تذكّرت إجابتها" style="display:block;width:100%;margin:12px 0;accent-color:#12513e"></progress>
+        <p id="study-report" role="status"></p>
+        <button type="button" id="study-focus" class="btn btn-white btn-sm">تدرّب على سؤال صعب</button>
+      </fieldset>
       <p id="recall-status" role="status"></p>
       <button class="btn btn-sm btn-white" onclick="exitReview()" style="width:100%;margin-top:8px;">إنهاء المراجعة</button>
       </div>
@@ -676,17 +686,28 @@ document.addEventListener('DOMContentLoaded', () => {
 <style>
 #review-screen.recalling :is(#review-answer,#review-exp,#review-voice-actions){display:none!important}
 #recall-actions button,#recall-prev,#recall-jump{white-space:normal;min-height:44px}
-#recall-mark[aria-pressed=true]{background:#12513e!important;color:white!important}
+#study-feedback button{min-height:44px;white-space:normal}
+#study-feedback button[aria-pressed=true],#recall-mark[aria-pressed=true]{background:#12513e!important;color:white!important}
 #recall-status{font-size:.95rem;line-height:1.7}
 </style>
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
   const id=x=>document.getElementById(x),screen=id('review-screen'),marked=new WeakSet();
   const button=id('recall-toggle'),mark=id('recall-mark'),prev=id('recall-prev'),jump=id('recall-jump');
+  const ratings=new WeakMap(),known=id('study-known'),again=id('study-again'),focus=id('study-focus');
   function sync(){
     const list=state.wrongLog,item=list[state.reviewIdx];
     if(!item)return;
     const count=list.filter(x=>marked.has(x)).length;
+    const learned=list.filter(q=>ratings.get(q)==='known').length;
+    const difficult=list.filter(q=>ratings.get(q)==='again').length;
+    known.setAttribute('aria-pressed',String(ratings.get(item)==='known'));
+    again.setAttribute('aria-pressed',String(ratings.get(item)==='again'));
+    known.disabled=again.disabled=screen.classList.contains('recalling');
+    focus.disabled=!difficult;
+    id('study-progress').max=list.length;
+    id('study-progress').value=learned;
+    id('study-report').textContent='تذكّرت '+learned+' من '+list.length+'، تحتاج لتدريب '+difficult+'، دون تقييم '+(list.length-learned-difficult)+(known.disabled?' · اعرض التصحيح للتقييم':'');
     prev.disabled=state.reviewIdx===0;
     jump.disabled=count===Number(marked.has(item));
     mark.setAttribute('aria-pressed',String(marked.has(item)));
@@ -698,6 +719,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const hidden=screen.classList.toggle('recalling');
     button.setAttribute('aria-expanded',String(!hidden));
     button.textContent=hidden?'عرض التصحيح':'إخفاء التصحيح';
+    sync();
   };
   mark.onclick=()=>{
     const item=state.wrongLog[state.reviewIdx];
@@ -710,6 +732,23 @@ document.addEventListener('DOMContentLoaded',()=>{
     stopSpeaking();state.reviewIdx=i;renderReviewItem();sync();
     const question=id('review-q');question.tabIndex=-1;question.focus();
   }
+  function rate(value){
+    const item=state.wrongLog[state.reviewIdx];
+    if(!item||screen.classList.contains('recalling'))return;
+    if(ratings.get(item)===value)ratings.delete(item);else ratings.set(item,value);
+    sync();
+  }
+  known.onclick=()=>rate('known');
+  again.onclick=()=>rate('again');
+  focus.onclick=()=>{
+    const list=state.wrongLog;
+    for(let offset=1;offset<=list.length;offset++){
+      const i=(state.reviewIdx+offset)%list.length;
+      if(ratings.get(list[i])!=='again')continue;
+      if(!screen.classList.contains('recalling'))button.click();
+      move(i);return;
+    }
+  };
   prev.onclick=()=>move(state.reviewIdx-1);
   jump.onclick=()=>{
     const list=state.wrongLog;
