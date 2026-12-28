@@ -454,6 +454,27 @@ function loadVerse(cacheKey, surah, ayah) {
   return pendingVerses.get(cacheKey);
 }
 
+// A seek request must behave identically on a cold cache and a warm cache.
+function sendVerse(req, res, buf, hit, reciter) {
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+  res.setHeader('X-Quran-Cache', hit ? 'HIT' : 'MISS');
+  res.setHeader('X-Quran-Reciter', reciter);
+  res.setHeader('Accept-Ranges', 'bytes');
+  const range = req.method === 'GET' && !req.headers['if-range'] &&
+    /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range || '');
+  if (!range || (!range[1] && !range[2])) return res.status(200).send(buf);
+  const start = range[1] ? Number(range[1]) : Math.max(0, buf.length - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), buf.length - 1) : buf.length - 1;
+  if (start >= buf.length || end < start) {
+    res.setHeader('Content-Range', 'bytes */' + buf.length);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(416).end();
+  }
+  res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + buf.length);
+  return res.status(206).send(buf.subarray(start, end + 1));
+}
+
 app.get('/api/quran-audio', async (req, res) => {
   setCors(res, req, 'GET, OPTIONS');
   if (!rateLimit(req, 'quran-audio', 60, 60000)) return rateLimited(res, req);
@@ -468,23 +489,11 @@ app.get('/api/quran-audio', async (req, res) => {
 
   const cacheKey = `${reciterKey}/${surah}/${ayah}`;
   const cached = quranCacheGet(cacheKey);
-  if (cached) {
-    res.status(200);
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
-    res.setHeader('X-Quran-Cache', 'HIT');
-    res.setHeader('X-Quran-Reciter', reciterKey);
-    return res.send(cached);
-  }
+  if (cached) return sendVerse(req, res, cached, true, reciterKey);
 
   try {
     const buf = await loadVerse(cacheKey, surah, ayah);
-    res.status(200);
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
-    res.setHeader('X-Quran-Cache', 'MISS');
-    res.setHeader('X-Quran-Reciter', reciterKey);
-    return res.send(buf);
+    return sendVerse(req, res, buf, false, reciterKey);
   } catch (err) {
     bumpApiError('quran', 502);
     return sendJson(res, 502, { ok: false, error: 'Audio fetch failed', detail: String(err?.message || err || '') });
@@ -621,3 +630,4 @@ server.listen(PORT, HOST, () => {
   console.log(`[alhuda-cranl] listening on http://${HOST}:${PORT}`);
   console.log(`[alhuda-cranl] fishConfigured=${fishAudioConfigured(process.env)}`);
 });
+
