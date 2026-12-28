@@ -4385,7 +4385,53 @@ function normalizeArabicForMatch(s) {
     .trim();
 }
 
+function isRecitationKey(key) {
+  const parts = /^([1-9]\d{0,2}):([1-9]\d{0,2})$/.exec(String(key));
+  return !!parts && +parts[2] <= SURAH_AYAH_COUNTS[+parts[1]-1];
+}
+
+// Reject success pages and truncated tags before they reach the shared cache.
+async function readRecitationAudio(url) {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 10000);
+  const limit = 16 * 1024 * 1024;
+  try {
+    const res = await fetch(url, {mode:'cors', credentials:'omit', cache:'force-cache', signal:controller.signal});
+    const type = (res.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    if (res.status !== 200 || !['audio/mpeg','audio/mp3','audio/x-mpeg','application/octet-stream'].includes(type) ||
+        Number(res.headers.get('Content-Length')) > limit || !res.body) return null;
+    const reader = res.body.getReader();
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const {value,done} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) return null;
+      chunks.push(value);
+    }
+    if (size < 512) return null;
+    const blob = new Blob(chunks, {type:'audio/mpeg'});
+    const h = new Uint8Array(await blob.slice(0,10).arrayBuffer());
+    let offset = 0;
+    if (h[0] === 73 && h[1] === 68 && h[2] === 51) {
+      if (h.slice(6).some(n => n > 127)) return null;
+      offset = 10 + h.slice(6).reduce((n,v) => n * 128 + v,0);
+      if (h[3] === 4 && (h[5] & 16)) offset += 10;
+    }
+    if (size - offset < 128) return null;
+    const frame = new Uint8Array(await blob.slice(offset,offset+4).arrayBuffer());
+    if (frame[0] !== 255 || (frame[1] & 224) !== 224 || (frame[1] & 6) !== 2 ||
+        (frame[1] & 24) === 8 || (frame[2] & 12) === 12 || (frame[2] >> 4) === 15) return null;
+    return blob;
+  } finally {
+    clearTimeout(deadline);
+    controller.abort();
+  }
+}
+
 function verseKeyToGlobalAyahNum(verseKey) {
+  if (!isRecitationKey(verseKey)) return 0;
   const [surah, ayah] = String(verseKey).split(':').map((n) => parseInt(n, 10));
   if (!surah || !ayah || surah < 1 || surah > 114) return 0;
   let offset = 0;
@@ -4394,6 +4440,7 @@ function verseKeyToGlobalAyahNum(verseKey) {
 }
 
 function getQuranRecitationUrls(verseKey) {
+  if (!isRecitationKey(verseKey)) return [];
   const [surah, ayah] = String(verseKey).split(':').map((n) => parseInt(n, 10));
   if (!surah || !ayah) return [];
   const reciter = getActiveQuranReciter();
@@ -4442,9 +4489,7 @@ async function fetchQuranAudioObjectUrl(verseKey) {
     const urls = getQuranRecitationUrls(verseKey);
     for (const url of urls) {
       try {
-        const res = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
-        if (!res.ok) continue;
-        const blob = await res.blob();
+        const blob = await readRecitationAudio(url);
         if (!blob || !blob.size) continue;
         const objectUrl = URL.createObjectURL(blob);
         rememberQuranBlob(verseKey, objectUrl);
@@ -4976,6 +5021,10 @@ async function playQuranRecitation(verseKey, btn, { interruptAll = true } = {}) 
         return null;
       }
       lastErr = e;
+      if (objectUrl && url === objectUrl && quranAudioBlobCache.get(quranBlobCacheKey(verseKey)) === objectUrl) {
+        quranAudioBlobCache.delete(quranBlobCacheKey(verseKey));
+        URL.revokeObjectURL(objectUrl);
+      }
       console.warn('quran play:', url, e);
       if (quranAudio) {
         quranAudio.onended = null;
