@@ -512,10 +512,19 @@ body.login-mode #login-screen .login-card{display:flex!important}
       </div>
       <div class="card">
       <span class="wording-review-flag" id="review-wording-review" hidden><span aria-hidden="true">★</span><span>تحتاج مراجعة الصياغة</span></span><div class="q-box" id="review-q" style="margin-bottom:12px;"></div>
+      <div id="recall-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
+        <button type="button" class="btn btn-white btn-sm" id="recall-toggle" aria-expanded="true" aria-controls="review-answer review-voice-actions review-exp">إخفاء التصحيح</button>
+        <button type="button" class="btn btn-white btn-sm" id="recall-mark" aria-pressed="false">حدّد للعودة إليه</button>
+      </div>
       <div class="self-correct-box" id="review-answer"></div>
       <div class="review-voice-actions" id="review-voice-actions"></div>
       <div class="review-exp" id="review-exp"></div>
       <button class="btn btn-green btn-xl" onclick="nextReview()" id="btn-review-next" style="width:100%;margin-top:8px;">التالي →</button>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
+        <button type="button" class="btn btn-white btn-sm" id="recall-prev">السابق</button>
+        <button type="button" class="btn btn-white btn-sm" id="recall-jump">السؤال المحدّد التالي</button>
+      </div>
+      <p id="recall-status" role="status"></p>
       <button class="btn btn-sm btn-white" onclick="exitReview()" style="width:100%;margin-top:8px;">إنهاء المراجعة</button>
       </div>
     </div>
@@ -664,6 +673,53 @@ document.addEventListener('DOMContentLoaded', () => {
   })();
 });
 </script>
+<style>
+#review-screen.recalling :is(#review-answer,#review-exp,#review-voice-actions){display:none!important}
+#recall-actions button,#recall-prev,#recall-jump{white-space:normal;min-height:44px}
+#recall-mark[aria-pressed=true]{background:#12513e!important;color:white!important}
+#recall-status{font-size:.95rem;line-height:1.7}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  const id=x=>document.getElementById(x),screen=id('review-screen'),marked=new WeakSet();
+  const button=id('recall-toggle'),mark=id('recall-mark'),prev=id('recall-prev'),jump=id('recall-jump');
+  function sync(){
+    const list=state.wrongLog,item=list[state.reviewIdx];
+    if(!item)return;
+    const count=list.filter(x=>marked.has(x)).length;
+    prev.disabled=state.reviewIdx===0;
+    jump.disabled=count===Number(marked.has(item));
+    mark.setAttribute('aria-pressed',String(marked.has(item)));
+    mark.textContent=marked.has(item)?'أزل التحديد':'حدّد للعودة إليه';
+    id('recall-status').textContent='المحدّد في هذه الجولة '+count+' من '+list.length;
+  }
+  button.onclick=()=>{
+    stopSpeaking();
+    const hidden=screen.classList.toggle('recalling');
+    button.setAttribute('aria-expanded',String(!hidden));
+    button.textContent=hidden?'عرض التصحيح':'إخفاء التصحيح';
+  };
+  mark.onclick=()=>{
+    const item=state.wrongLog[state.reviewIdx];
+    if(!item)return;
+    if(marked.has(item))marked.delete(item);else marked.add(item);
+    sync();
+  };
+  function move(i){
+    if(!state.wrongLog[i])return;
+    stopSpeaking();state.reviewIdx=i;renderReviewItem();sync();
+    const question=id('review-q');question.tabIndex=-1;question.focus();
+  }
+  prev.onclick=()=>move(state.reviewIdx-1);
+  jump.onclick=()=>{
+    const list=state.wrongLog;
+    for(let offset=1;offset<list.length;offset++){
+      const i=(state.reviewIdx+offset)%list.length;
+      if(marked.has(list[i]))return move(i);
+    }
+  };
+  new MutationObserver(sync).observe(id('review-progress'),{childList:true,characterData:true,subtree:true});
+});
+</script>
 </body>
 </html>
-
