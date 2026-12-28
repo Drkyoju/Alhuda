@@ -33,6 +33,42 @@
   <link rel="stylesheet" href="enhancements.css?v=11">
   <link rel="stylesheet" href="kids-ui.css?v=15">
   <link rel="stylesheet" href="styles.css?v=91">
+<style id="library-entrance">/* Library entrance */
+body.login-mode #login-screen.active{width:100%!important;max-width:none!important;background:#f8f5eb!important;min-height:0!important;padding:clamp(16px,5vh,58px) 20px!important}
+body.login-mode .float-deco,body.login-mode .glow-orb{display:none!important}
+body.login-mode #login-screen .login-hero{width:min(100%,960px)!important;max-width:none!important;display:grid!important;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);padding:0!important;margin:auto!important;gap:0!important;align-items:stretch!important;border:1px solid #ded8c8!important;border-radius:28px!important;overflow:hidden;background:#fff!important;box-shadow:0 20px 55px #234e3d0c}
+body.login-mode #login-screen .login-brand-hero,body.login-mode #login-screen .login-card{box-sizing:border-box;width:100%!important;max-width:none!important;margin:0!important;padding:clamp(22px,4vw,54px)!important;display:flex;flex-direction:column;align-items:center;justify-content:center;border:0!important;box-shadow:none!important;border-radius:0!important}
+body.login-mode #login-screen .login-brand-hero{background:#104839!important;color:white!important;gap:12px!important;isolation:isolate;position:relative}
+body.login-mode #login-screen .login-brand-hero:before{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cpath d='M36 0L46 12H60V26L72 36L60 46V60H46L36 72L26 60H12V46L0 36L12 26V12H26Z' fill='none' stroke='%23d8c48e' stroke-opacity='.17'/%3E%3C/svg%3E");pointer-events:none;z-index:-1;mask-image:linear-gradient(110deg,black,transparent 45%,transparent 60%,black)}
+body.login-mode #login-screen .login-brand-hero .logo-img{width:118px!important;height:auto!important;max-height:none!important;padding:12px!important;background:white!important;border-radius:60px 60px 14px 14px!important;box-shadow:none!important}
+body.login-mode #login-screen .brand-title{font-size:clamp(1.6rem,2.8vw,2.25rem)!important;line-height:1.5!important;color:white!important;-webkit-text-fill-color:white!important;max-width:17ch;text-wrap:balance;margin:0 auto!important;text-shadow:none!important}
+body.login-mode #login-screen .brand-sub,body.login-mode #login-screen .login-q-count{color:#fff4d4!important;background:none!important;margin:0!important;line-height:1.6!important;font-size:1rem!important}
+body.login-mode #login-screen .login-feature{min-height:44px;box-shadow:none!important;background:#fff9e8!important;color:#143e32!important;border:0!important;font-size:.91rem!important;padding:6px 12px!important}
+body.login-mode #login-screen .login-features{display:flex!important;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px!important}
+body.login-mode #login-screen .login-locked-block{width:100%;text-align:start}
+body.login-mode #login-screen .login-card{background:white!important}
+body.login-mode #login-screen #login-title{color:#153f32!important;font-size:1.45rem!important;margin:0 0 16px!important}
+body.login-mode #login-screen #login-name{min-height:56px!important;font-size:1.1rem!important;background:#fff!important;color:#153f32!important;border:1px solid #789087!important;text-align:start!important;border-radius:12px!important}
+body.login-mode #login-screen #login-name::placeholder{color:#52695d!important}
+body.login-mode #login-screen #btn-login{background:#10644b!important;color:white!important;box-shadow:none!important;border:0!important;border-radius:12px!important;min-height:54px!important;font-size:1.2rem!important}
+body.login-mode #login-screen .login-auto-hint{color:#445b50!important;text-align:center;line-height:1.7!important}
+body.login-mode #login-screen :focus-visible{outline:3px solid #c88718!important;outline-offset:4px}
+@media(max-width:740px){
+body.login-mode #login-screen.active{padding:12px!important}
+body.login-mode #login-screen .login-hero{grid-template-columns:100%;max-width:490px!important;border-radius:20px!important}
+body.login-mode #login-screen .login-brand-hero{padding:18px 10px!important;gap:6px!important}
+body.login-mode #login-screen .login-brand-hero .logo-img{width:76px!important;padding:6px!important}
+body.login-mode #login-screen .brand-title{font-size:1.32rem!important;max-width:24ch}
+body.login-mode #login-screen .brand-sub,body.login-mode #login-screen .login-q-count{font-size:.88rem!important}
+body.login-mode #login-screen .login-feature{font-size:.83rem!important;padding:5px 9px!important}
+body.login-mode #login-screen .login-card{padding:20px!important}
+body.login-mode #login-screen #login-title{font-size:1.15rem!important;margin-bottom:8px!important}
+}
+body.login-mode #bismillah-crown{position:relative!important;inset:auto!important}
+body.login-mode,body.login-mode:before{background:#f8f5eb!important}
+body.login-mode #login-screen.active{position:relative!important;inset:auto!important;height:auto!important;overflow:visible!important}
+body.login-mode #login-screen .login-card{display:flex!important}
+</style>
 </head>
 <body class="islamic-bg login-mode kids-theme">
 
@@ -179,7 +215,7 @@
           <source type="image/webp" srcset="icons/org-logo-220.webp">
           <img src="icons/org-logo.png" alt="جمعية الهدى والحكمة" class="logo-img" width="148" height="117" decoding="async" fetchpriority="high">
         </picture>
-        <div class="brand-title">مكتبة جمعية الهدى والحكمة التعليمية</div>
+        <h1 class="brand-title">مكتبة جمعية الهدى والحكمة التعليمية</h1>
         <div class="brand-sub">أسئلة تعليمية تفاعلية من برامج الجمعية</div>
         <p class="login-q-count" id="login-hint">٧٤٩ سؤال في انتظارك</p>
         <div class="login-features" id="login-features">
@@ -189,14 +225,14 @@
       </div>
       <div class="card login-card">
         <div class="login-locked-block" id="login-locked-block">
-          <h2 id="login-title">اكتب/ي اسمك للدخول</h2>
+          <h2 id="login-title">بأي اسم تحب أن نرحّب بك؟</h2>
           <label class="sr-only" for="login-name">اسمك</label>
-          <input type="text" class="input login-input-locked" id="login-name" placeholder="اكتب/ي اسمك هنا..." autocomplete="name" aria-describedby="login-err">
+          <input type="text" class="input login-input-locked" id="login-name" placeholder="اسمك الأول" autocomplete="name" aria-describedby="login-err">
           <p class="login-name-hint login-lock-notice" hidden>الدخول مغلق مؤقتاً</p>
           <p id="login-switch-hint" class="login-name-hint" hidden style="color:var(--text-soft);font-size:0.82em;margin:6px 0;"></p>
           <p style="color:var(--coral);font-size:0.8em;min-height:18px;" id="login-err" role="alert" aria-live="polite"></p>
           <button type="button" class="btn btn-green btn-xl btn-login-main" id="btn-login" aria-label="دخول">دخول</button>
-          <p class="login-auto-hint">اضغط/ي «دخول» أو مفتاح Enter بعد كتابة الاسم</p>
+          <p class="login-auto-hint">يمكنك أيضًا الضغط على مفتاح Enter</p>
           <div class="login-switch-row">
             <button type="button" class="btn btn-white btn-sm" onclick="switchLoginName()">تغيير الاسم</button>
           </div>
@@ -630,3 +666,4 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
+
