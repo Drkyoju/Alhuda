@@ -9152,32 +9152,7 @@ async function restoreSession() {
   soundOn = localStorage.getItem('soundOn') !== 'false';
   document.getElementById('sound-btn').textContent = soundOn ? '🔊 الأصوات (مفعل)' : '🔇 الأصوات (صامت)';
   voiceOn = localStorage.getItem('voiceOn') !== 'false';
-  // One-shot after silence bug: ensure voice is on (users may have toggled off while debugging).
-  if (localStorage.getItem('voiceForceOnV221') !== '1') {
-    voiceOn = true;
-    localStorage.setItem('voiceOn', 'true');
-    localStorage.setItem('voiceForceOnV221', '1');
-  }
-  // V241: force voice on + clear any stuck mute from speaker-toggle confusion.
-  if (localStorage.getItem('voiceForceOnV241') !== '1') {
-    voiceOn = true;
-    localStorage.setItem('voiceOn', 'true');
-    localStorage.setItem('voiceForceOnV241', '1');
-  }
-  // Automatic reading stays the default. The microphone is replay, not a mute switch.
-  if (localStorage.getItem('voiceForceOnV380') !== '1') {
-    voiceOn = true;
-    voiceReadAnswers = true;
-    localStorage.setItem('voiceOn', 'true');
-    localStorage.setItem('voiceReadAnswers', 'true');
-    localStorage.setItem('voiceForceOnV380', '1');
-  }
-  // V246: always read every answer aloud after question/ayah.
-  if (localStorage.getItem('voiceReadAnswersMigratedV246') !== '1') {
-    localStorage.setItem('voiceReadAnswers', 'true');
-    localStorage.setItem('voiceReadAnswersMigratedV246', '1');
-    localStorage.setItem('voiceReadAnswersMigratedV3', '1');
-  }
+  // Keep explicit reading preferences through app updates. New profiles default to automatic reading.
   voiceReadAnswers = localStorage.getItem('voiceReadAnswers') !== 'false';
   if (localStorage.getItem('voiceOn') == null) localStorage.setItem('voiceOn', 'true');
   if (localStorage.getItem('voiceReadAnswers') == null) localStorage.setItem('voiceReadAnswers', 'true');

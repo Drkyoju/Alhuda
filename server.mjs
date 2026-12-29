@@ -264,6 +264,92 @@ async function fetchQuranMp3(surah, ayah) {
 
 const app = express();
 app.disable('x-powered-by');
+// Reconcile one complete sandbox export at a time. Do not combine totals
+// across snapshots. No external calls, payment requests or donor records.
+function reconcileDonationSnapshot(input) {
+  const exact = (object, fields) => object && typeof object === 'object' &&
+    !Array.isArray(object) && Object.keys(object).length === fields.length &&
+    fields.every(k => Object.hasOwn(object, k));
+  const isTestId = x => typeof x === 'string' && /^TEST-[A-Z0-9][A-Z0-9_-]{0,39}$/.test(x);
+  if (!exact(input, ['mode', 'currency', 'events', 'receipts']) ||
+      input.mode !== 'sandbox' || input.currency !== 'SAR' ||
+      ![input.events, input.receipts].every(rows => Array.isArray(rows) && rows.length <= 100) ||
+      !(input.events.length + input.receipts.length)) throw Error('snapshot');
+
+  const payments = new Map();
+  const counts = { matched: 0, missingEvent: 0, missingReceipt: 0, conflicting: 0,
+    pending: 0, reversed: 0, duplicateEvents: 0, duplicateReceipts: 0, matchedHalalas: 0 };
+  function ingest(rows, type) {
+    const events = type === 'events';
+    const statuses = events ? ['captured', 'pending', 'failed', 'refunded', 'reversed'] :
+      ['settled', 'pending', 'refunded', 'reversed'];
+    const seen = new Map();
+    for (const row of rows) {
+      if (!exact(row, ['id', 'payment', 'status', 'halalas']) || !isTestId(row.id) ||
+          !isTestId(row.payment) || !statuses.includes(row.status) ||
+          !Number.isSafeInteger(row.halalas) || row.halalas < 1 || row.halalas > 1_000_000_000)
+        throw Error('row');
+      const identity = [row.payment, row.status, row.halalas].join('|');
+      if (seen.has(row.id)) {
+        if (seen.get(row.id) !== identity) throw Error('conflicting reference');
+        counts[events ? 'duplicateEvents' : 'duplicateReceipts']++;
+        continue;
+      }
+      seen.set(row.id, identity);
+      if (!payments.has(row.payment)) payments.set(row.payment, { events: [], receipts: [] });
+      payments.get(row.payment)[type].push(row);
+    }
+  }
+  ingest(input.events, 'events');
+  ingest(input.receipts, 'receipts');
+
+  for (const { events, receipts } of payments.values()) {
+    const all = [...events, ...receipts];
+    if (all.some(row => ['refunded', 'reversed'].includes(row.status))) { counts.reversed++; continue; }
+    if (!events.length) { counts.missingEvent++; continue; }
+    if (!receipts.length) { counts.missingReceipt++; continue; }
+    // Multiple distinct receipts, transitions and partial amounts require
+    // review. We cannot infer chronology from a snapshot of unordered rows.
+    if (receipts.length !== 1 || events.some(row => row.status !== events[0].status) ||
+        all.some(row => row.halalas !== events[0].halalas)) { counts.conflicting++; continue; }
+    if (events[0].status !== 'captured' || receipts[0].status !== 'settled') { counts.pending++; continue; }
+    counts.duplicateEvents += events.length - 1;
+    counts.matched++;
+    counts.matchedHalalas += events[0].halalas;
+  }
+  return { mode: 'sandbox', currency: 'SAR', snapshotOnly: true, payments: payments.size, ...counts };
+}
+
+const rehearsalPath = '/api/donation-rehearsal';
+app.get(rehearsalPath, (req, res) => {
+  // Health checks never include real records or access the operator endpoint.
+  const event = { id: 'TEST-E01', payment: 'TEST-P01', status: 'captured', halalas: 1450 };
+  const receipt = { ...event, id: 'TEST-R01', status: 'settled' };
+  res.set('Cache-Control', 'no-store').json({ example: true,
+    result: reconcileDonationSnapshot({ mode: 'sandbox', currency: 'SAR',
+      events: [event, event], receipts: [receipt] }) });
+});
+app.post(rehearsalPath, (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const key = process.env.ALHUDA_REHEARSAL_TOKEN || '';
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(key)) return res.status(503).json({ error: 'disabled' });
+  const provided = Buffer.from(req.get('authorization') || '');
+  const expected = Buffer.from('Bearer ' + key);
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected))
+    return res.status(401).json({ error: 'operator authorization required' });
+  if (!req.is('application/json')) return res.status(415).json({ error: 'JSON required' });
+  return next();
+}, express.json({ limit: '32kb', inflate: false }), (req, res) => {
+  try {
+    res.json({ example: false, result: reconcileDonationSnapshot(req.body) });
+  } catch {
+    res.status(422).json({ error: 'Invalid sandbox records or conflicting reference' });
+  }
+}, (err, req, res, next) => {
+  // Never send parser diagnostics or submitted values to the caller or logs.
+  res.status(err.status === 413 ? 413 : 400).json({ error: 'Invalid sandbox request' });
+});
+
 app.use(express.json({ limit: '32kb' }));
 
 app.use('/api', (req, res, next) => {
