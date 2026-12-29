@@ -85,6 +85,32 @@ body.login-mode #login-screen .login-card{align-items:stretch!important;gap:24px
 #practice-note:not(:empty){margin:14px 0;font-weight:600}
 #practice [hidden]{display:none!important}
 @media(max-width:760px){body.login-mode #login-screen .login-hero{grid-template-columns:1fr;max-width:540px!important}body.login-mode #login-screen .login-brand-hero{padding:16px!important}body.login-mode #login-screen .login-brand-hero .logo-img{width:68px!important;padding:5px!important}body.login-mode #login-screen .brand-title{max-width:100%;font-size:1.15rem!important}body.login-mode #login-screen .brand-sub{display:none!important}#practice button{padding:6px 4px;font-size:16px}}
+
+body.login-mode,body.login-mode:before,body.login-mode #login-screen.active{background:#eee9d9!important}
+body.login-mode #login-screen .login-hero{border-radius:5px 26px 26px 5px!important;box-shadow:0 3px #fbfaf5,0 4px #cfc8ac,0 7px #f9f7ec,0 8px #beb79b,0 18px 36px #32301e12}
+body.login-mode #login-screen .login-brand-hero{background:#133f38!important;padding-inline:clamp(16px,2vw,34px)!important}
+body.login-mode #login-screen .login-brand-hero:before{inset:12px;background:none;border:1px solid #c4a665;border-radius:3px 20px 20px 3px;opacity:.8;pointer-events:none}
+body.login-mode #login-screen .login-brand-hero picture{display:grid;place-items:center;position:relative;padding:32px 18px 6px}
+.library-arch{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:auto;pointer-events:none}
+body.login-mode #login-screen .login-brand-hero .logo-img{position:relative;border-radius:52% 52% 12% 12%!important;width:114px!important;padding:14px!important}
+body.login-mode #login-screen .brand-title{font-family:"Geeza Pro","Traditional Arabic","Noto Naskh Arabic",serif!important;text-wrap:balance;font-size:clamp(27px,3vw,40px)!important;line-height:1.45!important;margin:6px auto!important}
+body.login-mode #login-screen .login-feature{background:none!important;border-bottom:1px solid #c4a665!important;border-radius:0!important;color:white!important}
+body.login-mode #login-screen .login-feature:hover{color:#ffe3a6!important}
+body.login-mode #login-screen .login-card{border-inline-start:5px double #cfbb8e!important}
+#practice .line{font-size:1rem;color:#775219}
+#practice h2{font-family:"Geeza Pro","Traditional Arabic","Noto Naskh Arabic",serif;font-size:clamp(24px,2.4vw,32px);text-wrap:balance}
+#practice button{border-radius:4px;background:#fcfaf2}
+#practice progress{height:5px;accent-color:#ae7624}
+@media(max-width:740px){
+body.login-mode #login-screen .login-brand-hero{padding:22px 18px!important}
+body.login-mode #login-screen .login-brand-hero:before{inset:7px;border-radius:14px 14px 0 0}
+body.login-mode #login-screen .login-brand-hero picture{padding:17px 0 1px}
+body.login-mode #login-screen .login-brand-hero .logo-img{width:64px!important;padding:8px!important}
+body.login-mode #login-screen .brand-title{font-size:23px!important;margin:2px auto!important}
+body.login-mode #login-screen .login-card{border:0!important;border-top:5px double #cfbb8e!important}
+body.login-mode #login-screen .login-hero{border-radius:18px 18px 4px 4px!important}
+#practice .line{font-size:.85rem}
+}
 </style></head>
 <body class="islamic-bg login-mode kids-theme">
 
@@ -227,10 +253,10 @@ body.login-mode #login-screen .login-card{align-items:stretch!important;gap:24px
   <div id="login-screen" class="screen active">
     <div class="login-hero">
       <div class="logo-wrap login-brand-hero">
-        <picture>
+        <div style="position:relative"><svg class="library-arch" aria-hidden="true" viewBox="0 0 220 156" fill="none" stroke="#d7b677" stroke-width="1.5"><path d="M26 147h168M34 146V98Q34 46 90 22L110 7l20 15q56 24 56 76v48M42 146V98Q42 54 92 30l18-13 18 13q50 24 50 68v48"/><path d="M20 105l5 12-5 12-5-12zM200 105l5 12-5 12-5-12zM110 2v19" fill="#d7b677"/></svg><picture>
           <source type="image/webp" srcset="icons/org-logo-220.webp">
           <img src="icons/org-logo.png" alt="جمعية الهدى والحكمة" class="logo-img" width="148" height="117" decoding="async" fetchpriority="high">
-        </picture>
+        </picture></div>
         <h1 class="brand-title">مكتبة جمعية الهدى والحكمة التعليمية</h1>
         <div class="brand-sub">أسئلة تعليمية تفاعلية من برامج الجمعية</div>
         <p class="login-q-count" id="login-hint">٧٤٩ سؤال في انتظارك</p>
