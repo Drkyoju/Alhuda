@@ -69,7 +69,23 @@ body.login-mode,body.login-mode:before{background:#f8f5eb!important}
 body.login-mode #login-screen.active{position:relative!important;inset:auto!important;height:auto!important;overflow:visible!important}
 body.login-mode #login-screen .login-card{display:flex!important}
 </style>
-</head>
+<style>
+body.login-mode #login-screen .login-hero{width:min(100%,1080px)!important;grid-template-columns:minmax(0,4fr) minmax(0,6fr)}
+body.login-mode #login-screen .login-card{align-items:stretch!important;gap:24px;padding:clamp(18px,3vw,40px)!important}
+#practice{color:#143e32;text-align:start;border-bottom:1px solid #dbd9cb;padding-bottom:22px;line-height:1.65}
+#practice .line{display:flex;align-items:center;justify-content:space-between;font-weight:700;gap:8px;font-size:.94rem;color:#685127}
+#practice progress{width:100%;height:7px;display:block;margin:8px 0 20px;accent-color:#986820}
+#practice h2{color:inherit;font-size:clamp(20px,2.1vw,26px);line-height:1.6;margin:0 0 14px}
+#practice button{cursor:pointer;font:inherit;font-weight:700;color:#164635;background:#faf9f4;border:1px solid #b8c5bc;border-radius:10px;min-height:46px;padding:8px 12px}
+#practice button:focus-visible{outline:3px solid #a37932;outline-offset:2px}
+#practice-answers{display:grid;gap:8px;grid-template-columns:repeat(3,1fr)}
+#practice button:hover:enabled,#practice button[data-state=right],#practice #practice-next{background:#10573f;color:white}
+#practice button:disabled{opacity:1;cursor:default}
+#practice button[data-state=wrong]{color:#862a15;background:#fbe7dd;border-color:#862a15}
+#practice-note:not(:empty){margin:14px 0;font-weight:600}
+#practice [hidden]{display:none!important}
+@media(max-width:760px){body.login-mode #login-screen .login-hero{grid-template-columns:1fr;max-width:540px!important}body.login-mode #login-screen .login-brand-hero{padding:16px!important}body.login-mode #login-screen .login-brand-hero .logo-img{width:68px!important;padding:5px!important}body.login-mode #login-screen .brand-title{max-width:100%;font-size:1.15rem!important}body.login-mode #login-screen .brand-sub{display:none!important}#practice button{padding:6px 4px;font-size:16px}}
+</style></head>
 <body class="islamic-bg login-mode kids-theme">
 
   <div id="app-loading" class="app-loading" aria-live="polite" aria-busy="false" aria-hidden="true">
@@ -224,6 +240,14 @@ body.login-mode #login-screen .login-card{display:flex!important}
         </div>
       </div>
       <div class="card login-card">
+        <section id="practice" aria-labelledby="practice-q" hidden>
+          <div class="line"><span id="practice-title">تدريب سريع من دون تسجيل</span><span id="practice-step"></span></div>
+          <progress id="practice-bar" aria-label="الأسئلة المجابة"></progress>
+          <h2 id="practice-q" tabindex="-1"></h2>
+          <div id="practice-answers"></div>
+          <div role="status" id="practice-note"></div>
+          <button type="button" id="practice-next" hidden>التالي</button>
+        </section>
         <div class="login-locked-block" id="login-locked-block">
           <h2 id="login-title">بأي اسم تحب أن نرحّب بك؟</h2>
           <label class="sr-only" for="login-name">اسمك</label>
@@ -830,5 +854,44 @@ document.addEventListener('DOMContentLoaded',()=>{
   new MutationObserver(sync).observe(id('review-progress'),{childList:true,characterData:true,subtree:true});
 });
 </script>
-</body>
+<script>
+(()=>{
+ const el=id=>document.getElementById('practice-'+id);
+ const deck=[
+  ['ما أول سورة في ترتيب المصحف؟',['البقرة','الفاتحة','الإخلاص'],1,'تفتتح سورة الفاتحة المصحف، وتليها سورة البقرة.'],
+  ['كم عدد آيات سورة الفاتحة؟',['سبع','خمس','تسع'],0,'عدد آيات الفاتحة سبع، وهي السبع المثاني.'],
+  ['أيّ سورة تختم المصحف؟',['الفلق','الإخلاص','الناس'],2,'تأتي سورة الناس بعد سورة الفلق في نهاية المصحف.']
+ ];
+ let round=deck,miss=[],i=0;
+ const next=el('next'),bar=el('bar'),answers=el('answers'),note=el('note'),q=el('q');
+ const num=n=>n.toLocaleString('ar-EG');
+ function show(){
+  const [title,choices,correct,why]=round[i];
+  q.textContent=title;bar.max=round.length;bar.value=i;note.textContent='';next.hidden=true;
+  el('step').textContent=num(i+1)+' من '+num(round.length);
+  answers.replaceChildren(...choices.map((value,n)=>{
+   const btn=document.createElement('button');btn.type='button';btn.textContent=value;
+   btn.onclick=()=>{
+    for(const item of answers.children)item.disabled=true;
+    if(n!==correct){miss.push(round[i]);btn.dataset.state='wrong'}
+    answers.children[correct].dataset.state='right';bar.value=i+1;
+    note.textContent=(n===correct?'أحسنت! ':'الإجابة الصحيحة هي '+choices[correct]+'. ')+why;
+    const last=i+1===round.length;
+    if(last)note.textContent+=' أجبت بشكل صحيح عن '+num(round.length-miss.length)+' من '+num(round.length)+'.';
+    next.textContent=last?(miss.length?'راجع ما أخطأت فيه':'أعد التدريب'):'السؤال التالي';
+    next.hidden=false;next.focus({preventScroll:true});
+   };
+   return btn;
+  }));
+ }
+ next.onclick=()=>{
+  if(++i===round.length){
+   el('title').textContent=miss.length?'مراجعة الأخطاء':'تدريب سريع من دون تسجيل';
+   round=miss.length?miss:deck;miss=[];i=0;
+  }
+  show();q.focus();
+ };
+ show();document.getElementById('practice').hidden=false;
+})();
+</script></body>
 </html>
