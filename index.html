@@ -273,7 +273,97 @@ body.login-mode #login-screen .login-hero{border-radius:18px 18px 4px 4px!import
           <div id="practice-answers"></div>
           <div role="status" id="practice-note"></div>
           <button type="button" id="practice-next" hidden>التالي</button>
-        </section>
+        <div id="pacing"><button id="planLesson" type="button">مراجعة متباعدة من كتب المكتبة</button>
+<small id="dueCount"></small></div>
+<dialog id="study" aria-labelledby="seriesTitle" dir="rtl">
+<div class="srow"><h2 id="seriesTitle">وِرد المراجعة</h2><button id="leaveSeries" type="button">إغلاق</button></div>
+<p>اختر كتابًا وتدرّب على خمسة أسئلة أو أقل. نبدأ بالأسئلة التي حان وقت مراجعتها، ثم نضيف أسئلة جديدة.</p>
+<div class="srow" id="subjects"><button data-topic="tawheed">التوحيد</button><button data-topic="usool">الأصول الثلاثة</button><button data-topic="nawawi">الأربعون النووية</button></div>
+<small id="studyInfo" role="status"></small>
+<div id="dayTask" hidden><progress max="5" id="studyBar" aria-label="تقدّم جلسة المراجعة"></progress><div class="srow" id="chapter"></div><h3 tabindex="-1" id="studyPrompt"></h3><div id="studyAnswers"></div><p role="status" id="feedbackLesson"></p><button id="studyNext" hidden>السؤال التالي</button></div>
+<label><input type="checkbox" id="rememberLesson"> حفظ مواعيد الأسئلة على هذا المتصفح للأيام القادمة</label><small>بدون اسم أو حساب. إذا كان الجهاز مشتركًا، اترك الخيار مغلقًا. إلغاء الخيار يمسح المواعيد المحفوظة.</small></dialog>
+<style>#pacing{margin-top:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}#pacing #planLesson{border:none;background:#e4eee7;line-height:1.5;color:#064933}
+#study{border:0;width:640px;max-width:94vw;max-height:89dvh;box-sizing:border-box;overflow:auto;padding:clamp(18px,4vw,36px);background:#fffdf9;color:#103a2c;border-radius:18px;text-align:start;font-size:17px;line-height:1.8}
+#study::backdrop{background:#092c24bb}#study .srow{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center}#study h2{margin:0;font-size:28px}#study p{margin:12px 0}#study h3{margin:8px 0;font-size:21px;line-height:1.8}#study small,#dueCount{color:#446456;display:block;margin:6px 0;font-size:14px}
+#study #subjects button{flex:auto}#study #subjects button[aria-pressed=true],#study #studyNext{background:#14533c;color:#fff}#study #dayTask{padding:15px 0;margin:16px 0;border-block:1px solid #ded9c8}#studyAnswers{display:grid;gap:8px}#studyAnswers button{text-align:start;white-space:normal;overflow-wrap:anywhere}#study #chapter{color:#765524}#study label{display:flex;gap:10px;align-items:center;line-height:1.6}#study input{width:20px;height:20px;flex:none;accent-color:#155139}#study h3:focus{outline:0}#study button{white-space:normal}#study:not([open]){display:none}</style>
+<script>
+(()=>{
+const el=id=>document.getElementById(id),key='huda-day-v1',box=el('study'),store=el('rememberLesson')
+const num=n=>n.toLocaleString('ar-EG'),today=()=>{let d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000)}
+const reset=()=>Object.create(null)
+let log=reset(),queue=[],pos=0,book='',finished=false
+try{
+ let prior=localStorage.getItem(key)
+ if(prior){let data=JSON.parse(prior);for(const [k,v] of Object.entries(data))if(Number.isSafeInteger(v?.due)&&[0,1,2,3,4].includes(v.stage))log[k]=v;store.checked=true}
+}catch{}
+function display(){
+ const records=Object.values(log)
+ el('dueCount').textContent=records.length?'حان وقت مراجعة '+num(records.filter(x=>x.due<=today()).length)+' من '+num(records.length):''
+}
+function persist(){
+ display()
+ if(!store.checked)return
+ try{localStorage.setItem(key,JSON.stringify(log))}catch{store.checked=false;el('studyInfo').textContent='تعذّر حفظ التقدّم. تعمل المراجعة مؤقتًا في الصفحة.'}
+}
+store.onchange=()=>{
+ if(store.checked){persist();return}
+ try{localStorage.removeItem(key)}catch{el('studyInfo').textContent='تعذّر حذف المواعيد من تخزين المتصفح.'}
+}
+el('planLesson').onclick=()=>{box.showModal()}
+el('leaveSeries').onclick=()=>box.close()
+function lesson(k){
+ book=k
+ el('dayTask').hidden=true
+ for(let b of el('subjects').children)b.setAttribute('aria-pressed',b.dataset.topic===k)
+ let available=[]
+ try{available=getAllQuestions(k).filter(q=>q.id&&q.q&&q.type==='mc'&&Array.isArray(q.a)&&q.a.length>=2&&q.a.every(a=>typeof a==='string'&&a.trim())&&Number.isInteger(q.c)&&q.c>=0&&q.c<q.a.length&&!needsQuestionWordingReview(q))}catch{}
+ if(!available.length){el('studyInfo').textContent='لم يكتمل تحميل أسئلة هذا الكتاب. أعد اختياره بعد قليل.';return}
+ const unique=[...new Map(available.map(q=>[q.id,q])).values()]
+ let due=unique.filter(q=>log[q.id]?.due<=today()).sort((a,b)=>log[a.id].due-log[b.id].due)
+ queue=due.concat(unique.filter(q=>!log[q.id])).slice(0,5)
+ pos=0
+ if(!queue.length){el('studyInfo').textContent='انتهت مراجعة هذا الكتاب لليوم. اختر كتابًا آخر.';return}
+ el('studyInfo').textContent='للمراجعة اليوم '+num(Math.min(5,due.length))+' · أسئلة جديدة '+num(Math.max(0,queue.length-due.length))
+ el('dayTask').hidden=false
+ ask()
+}
+function ask(){
+ const current=queue[pos],bar=el('studyBar')
+ finished=false
+ el('studyNext').hidden=true;bar.max=queue.length;bar.value=pos
+ el('chapter').textContent=(current.cat||'مراجعة')+' · '+num(pos+1)+' من '+num(queue.length)
+ el('studyPrompt').textContent=current.q
+ el('feedbackLesson').textContent=''
+ const ans=el('studyAnswers')
+ ans.replaceChildren(...current.a.map((text,i)=>{
+  const b=document.createElement('button');b.type='button';b.textContent=text
+  b.onclick=()=>{
+   if(finished||queue[pos]!==current)return
+   finished=true
+   let ok=i===current.c,level=ok?Math.min(4,(log[current.id]?.stage||0)+1):0,interval=[0,1,3,7,14][level]
+   log[current.id]={stage:level,due:today()+interval};persist()
+   for(const opt of ans.children)opt.disabled=true
+   if(!ok)b.dataset.state='wrong'
+   ans.children[current.c].dataset.state='right'
+   el('feedbackLesson').textContent=(ok?'صحيح. ':'الإجابة الصحيحة '+current.a[current.c]+'. ')+(current.exp||'')+' '+(ok?(interval===1?'المراجعة التالية غدًا.':'المراجعة التالية بعد '+num(interval)+' أيام.'):'سنعيد السؤال في جولة اليوم التالية.')
+   bar.value=pos+1;el('studyNext').textContent=pos+1===queue.length?'إنهاء الجولة':'التالي';el('studyNext').hidden=false;el('studyNext').focus({preventScroll:true})
+  }
+  return b
+ }))
+ el('studyPrompt').focus()
+}
+el('studyNext').onclick=()=>{
+ if(!finished)return
+ if(++pos<queue.length){ask();return}
+ const missed=queue.filter(q=>log[q.id]?.due<=today()).length
+ el('dayTask').hidden=true
+ el('studyInfo').textContent='اكتملت الجولة. '+num(queue.length-missed)+' إجابات صحيحة. '+(missed?'اختر الكتاب مرة ثانية لمراجعة الأخطاء.':'اختر كتابًا لجولة أخرى.')
+}
+el('subjects').onclick=e=>{if(e.target.dataset.topic)lesson(e.target.dataset.topic)}
+display()
+})()
+</script>
+</section>
         <div class="login-locked-block" id="login-locked-block">
           <h2 id="login-title">بأي اسم تحب أن نرحّب بك؟</h2>
           <label class="sr-only" for="login-name">اسمك</label>
