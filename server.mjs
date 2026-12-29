@@ -370,6 +370,8 @@ app.get('/api/tts-status', (req, res) => {
     ok: true,
     bakedTtsOnly: false,
     skipBakedTts: true,
+    localClipRanges: true,
+    reviewedClipCount: reviewedAudio.size,
     fishConfigured: fish,
     fishModel: fish ? fishModel : null,
     fishVoiceConfigured: !!(fish && fishVoice),
@@ -433,7 +435,7 @@ async function handleTts(req, res, textRaw, speedRaw) {
     res.setHeader('X-TTS-Model', 'lemma-clip');
     res.setHeader('X-TTS-Voice', LEMMA_CLIP_VOICE_ID);
     res.setHeader('X-TTS-Speed', String(Number(speedRaw ?? 1.08)));
-    return res.send(reviewed);
+    return sendAudioBuffer(req, res, reviewed);
   }
 
   // Lemma clips first — ذباب (ذ/د→دباب) and لا ضرر (merge→اللاضر) where live Fish is unreliable.
@@ -454,7 +456,16 @@ async function handleTts(req, res, textRaw, speedRaw) {
     res.setHeader('X-TTS-Lemma', encodeURIComponent(lemmaClip.bare));
     res.setHeader('X-TTS-Lemma-File', lemmaClip.file);
     res.setHeader('X-TTS-Allah', 'fish-nfc-irab');
-    return res.send(fs.readFileSync(lemmaClip.absPath));
+    return sendAudioBuffer(req, res, fs.readFileSync(lemmaClip.absPath));
+  }
+
+  // Express routes HEAD to GET. A metadata probe must not generate speech.
+  // A live stream has no known length or seek range until synthesis occurs.
+  if (req.method === 'HEAD') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Accept-Ranges', 'none');
+    res.setHeader('Content-Type', 'audio/mpeg');
+    return res.status(fishAudioConfigured(env) ? 200 : 503).end();
   }
 
   if (!fishAudioConfigured(env)) {
@@ -546,6 +557,13 @@ function sendVerse(req, res, buf, hit, reciter) {
   res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
   res.setHeader('X-Quran-Cache', hit ? 'HIT' : 'MISS');
   res.setHeader('X-Quran-Reciter', reciter);
+  return sendAudioBuffer(req, res, buf);
+}
+
+// Local clips and cached verses support the same single byte-range protocol.
+// Ignore malformed/multi-range probes. Do not serve a range on POST or HEAD.
+function sendAudioBuffer(req, res, buf) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(200).send(buf);
   res.setHeader('Accept-Ranges', 'bytes');
   const range = req.method === 'GET' && !req.headers['if-range'] &&
     /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range || '');
