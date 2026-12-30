@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11463e">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>اختبار الصوت | مكتبة الهدى</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="icon" href="icons/icon.svg">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font:400 18px/1.55 Tajawal,system-ui,sans-serif;margin:0;background:#f7f5ed;color:#163c34}
+main{width:min(100% - 24px,680px);margin:14px auto 40px}
+a{color:#0c5946;text-underline-offset:5px;display:inline-flex;gap:10px;align-items:center;font-weight:700;min-height:44px}
+header{margin-top:10px;padding:20px clamp(15px,4vw,28px);background:#11463e;color:white;border-radius:20px 20px 0 0}
+h1,h2,p{margin:0}
+h1{font:700 clamp(29px,6vw,38px)/1.5 Amiri,serif}
+h2{font-size:1.2em}
+header p{color:#e4f0e9}
+.controls{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-top:14px}
+button,textarea{font:inherit}
+button{cursor:pointer;border:none;border-radius:12px;background:#e4f0e8;color:#0e493a;font-weight:700;padding:9px 16px;min-height:48px}
+button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #b7832d;outline-offset:3px}
+button:disabled{cursor:wait;opacity:.75}
+#play{background:#ffe3a1;color:#16382e}
+#status{flex:1 1 170px}
+ol{list-style:none;padding:0;margin:0;background:white;border:1px solid #d9dfd6;border-radius:0 0 20px 20px;overflow:hidden}
+li{padding:12px clamp(13px,4vw,26px);border-inline-start:5px solid transparent}
+li+li{border-top:1px solid #e8ece8}
+li[data-state=playing]{background:#fff5d9;border-inline-start-color:#ad731d}
+li[data-state=done]{border-inline-start-color:#197452}
+li[data-state=error]{background:#fff1ef;border-inline-start-color:#9d3929}
+li[data-state=error] span{color:#942d21}
+li div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:.9rem;color:#48635b}
+li p{font:400 1.18em/1.7 Amiri,serif}
+section{padding:20px 5px}
+section p{color:#405e56}
+fieldset{border:0;padding:0;margin:8px 0}
+legend{font-weight:700;padding:0}
+label{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-inline-end:12px}
+input{accent-color:#135540;width:20px;height:20px;margin:0}
+textarea{width:100%;padding:12px;border:1px solid #c1cec4;background:#fff;border-radius:12px;color:inherit;resize:vertical;font-size:16px;line-height:1.7}
+#copy{background:#0c5842;color:white}
+#message{font-weight:700;font-size:16px}
+</style>
+</head>
+<body>
+<main>
+<a href="./"><img src="icons/org-logo-96.webp" width="46" alt="">العودة إلى مكتبة الهدى</a>
+<header>
+<h1>اختبار الصوت على جهازك</h1>
+<p>استمع إلى سؤال وتلاوة وأربعة خيارات. تستغرق التجربة نحو ٢٠ ثانية. اترك الصفحة مفتوحة حتى النهاية.</p>
+<div class="controls">
+<button id="play" disabled>تشغيل الاختبار</button>
+<span id="status" role="status">جارٍ تجهيز التسجيلات…</span>
+</div>
+</header>
+<ol id="tracks" aria-label="المقاطع بالترتيب"></ol>
+<section id="result" hidden>
+<h2>تقرير التشغيل</h2>
+<p>يسجّل المتصفح نهاية كل مقطع. أنت وحدك تستطيع تأكيد ما سمعته.</p>
+<fieldset>
+<legend>هل سمعت المقاطع بوضوح؟</legend>
+<label><input type="radio" name="heard" value="سمعت المقاطع كاملة بوضوح">نعم، كلها</label>
+<label><input type="radio" name="heard" value="تقطّع الصوت أو غاب بعضه">تقطّع الصوت</label>
+<label><input type="radio" name="heard" value="لم أسمع الصوت">لم أسمعه</label>
+</fieldset>
+<textarea id="report" aria-label="نص التقرير" rows="9" readonly></textarea>
+<p>يبقى التقرير في هذه الصفحة ولا يتضمن بيانات حسابك. يمكنك نسخه أو اختيار من تشاركه معه.</p>
+<div class="controls">
+<button id="copy">نسخ التقرير</button>
+<button id="share" hidden>مشاركة التقرير</button>
+<span role="status" id="message"></span>
+</div>
+</section>
+<noscript>يحتاج الاختبار إلى تفعيل جافاسكربت في المتصفح.</noscript>
+<audio id="player" playsinline preload="auto"></audio>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const lines = [
+  ['السؤال','عَلَى أَيِّ شَيْءٍ تَدُلُّ الْآيَةُ فِي بَابِ التَّوْحِيدِ',1.08],
+  ['الحذيفي · الذاريات ٥٦','وَمَا خَلَقْتُ ٱلْجِنَّ وَٱلْإِنسَ إِلَّا لِيَعْبُدُونِ',0],
+  ['الخيار الأول','وُجُوبُ إِفْرَادِ اللَّهِ بِالْعِبَادَةِ',1.12],
+  ['الخيار الثاني','الْخَلْقُ لِلزِّينَةِ',1.12],
+  ['الخيار الثالث','الْخَلْقُ لِلْكَسْبِ',1.12],
+  ['الخيار الرابع','الْخَلْقُ لِلَّهْوِ',1.12],
+];
+const player = $('player');
+const button = $('play');
+const number = n => n.toLocaleString('ar-EG',{maximumFractionDigits:1});
+const clips = lines.map(([label,text,speed],i) => {
+  const row = document.createElement('li');
+  const heading = document.createElement('div');
+  const name = document.createElement('strong');
+  const status = document.createElement('span');
+  const line = document.createElement('p');
+  name.textContent = label;
+  line.textContent = speed ? text + (i ? '' : '؟') : '﴿' + text + '﴾';
+  heading.append(name,status);
+  row.append(heading,line);
+  $('tracks').append(row);
+  return {label,text,speed,row,status};
+});
+function mark(clip,state,text) {
+  clip.row.dataset.state = state;
+  clip.status.textContent = text;
+}
+async function load(clip) {
+  if (clip.url) return;
+  mark(clip,'loading','جارٍ التحميل');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(),20000);
+  const options = {signal:controller.signal, credentials:'omit'};
+  try {
+    const {text,speed} = clip;
+    const response = speed
+      ? await fetch('/api/tts',{...options,method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({text,speed,recordedOnly:true})})
+      : await fetch('/api/quran-audio?surah=51&ayah=56&reciter=hudhaify',options);
+    if (!response.ok || !/^audio\//.test(response.headers.get('Content-Type') || '')) throw Error();
+    const blob = await response.blob();
+    if (blob.size < 512) throw Error();
+    clip.url = URL.createObjectURL(blob);
+    mark(clip,'ready','جاهز');
+  } catch {
+    mark(clip,'error','تعذّر التحميل');
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function updateReport() {
+  const ua = navigator.userAgent;
+  const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints>1)
+    ? 'iPad' : /Android/.test(ua) ? 'Android' : 'جهاز آخر';
+  const heard = document.querySelector('input[name="heard"]:checked')?.value || 'لم يُقيَّم';
+  $('report').value = [
+    'اختبار مكتبة الهدى · ' + device, $('status').textContent,
+    ...clips.map(c => c.label + ' — ' + c.status.textContent), 'التقييم السمعي — ' + heard,
+  ].join('\n');
+}
+function finish(text) {
+  $('status').textContent = text;
+  button.disabled = false;
+  button.textContent = 'إعادة الاختبار';
+  $('result').hidden = false;
+  updateReport();
+}
+async function prepare() {
+  button.disabled = true;
+  $('result').hidden = true;
+  $('status').textContent = 'جارٍ تجهيز التسجيلات…';
+  await Promise.all(clips.map(load));
+  if (clips.some(c => !c.url)) {
+    finish('تعذّر تجهيز كل المقاطع. تحقّق من الاتصال وأعد المحاولة.');
+    button.textContent = 'إعادة التحميل';
+    return;
+  }
+  player.src = clips[0].url;
+  button.textContent = 'تشغيل الاختبار';
+  $('status').textContent = '٦ مقاطع جاهزة';
+  button.disabled = false;
+}
+let cancelPlayback;
+function play(clip,first) {
+  return new Promise((resolve,reject) => {
+    let active = true;
+    cancelPlayback = () => fail('أُوقف يدويًا');
+    const timer = setTimeout(() => fail('انتهت مهلة التشغيل'),25000);
+    function cleanup() {
+      active = false;
+      cancelPlayback = null;
+      clearTimeout(timer);
+      player.onended = player.onerror = null;
+    }
+    function fail(text) {
+      if (!active) return;
+      cleanup();
+      player.pause();
+      reject(text);
+    }
+    player.onended = () => {
+      cleanup();
+      if (player.currentTime < 0.3) return reject('توقّف مبكرًا');
+      resolve(player.currentTime);
+    };
+    player.onerror = () => fail('تعذّر تشغيل التسجيل');
+    try {
+      if (!first || player.src !== clip.url) player.src = clip.url;
+      else if (player.currentTime > 0) player.currentTime = 0;
+      // The first play is synchronous with the tap and the queue reuses this element.
+      player.play().catch(e => fail(e.name === 'NotAllowedError' ? 'منع المتصفح التشغيل' : 'توقّف التشغيل'));
+    } catch {
+      fail('تعذّر التشغيل');
+    }
+  });
+}
+button.onclick = async () => {
+  if (cancelPlayback) return cancelPlayback();
+  if (clips.some(c => !c.url)) return prepare();
+  for (const input of document.querySelectorAll('[name=heard]')) input.checked = false;
+  $('message').textContent = '';
+  $('result').hidden = true;
+  for (const c of clips) mark(c,'ready','بانتظار التشغيل');
+  button.textContent = 'إيقاف الاختبار';
+  for (const [index,clip] of clips.entries()) {
+    mark(clip,'playing','يعمل الآن');
+    $('status').textContent = clip.label + ' · ' + number(index+1) + ' من ٦';
+    try {
+      const ended = await play(clip,index===0);
+      mark(clip,'done','اكتمل · ' + number(ended) + ' ث');
+    } catch (message) {
+      if (message === 'أُوقف يدويًا') {
+        mark(clip,'stopped',message);
+        finish('أوقفت الاختبار بعد اكتمال ' + number(index) + ' من ٦');
+        return;
+      }
+      mark(clip,'error',typeof message === 'string' ? message : 'تعذّر التشغيل');
+      clip.url && URL.revokeObjectURL(clip.url);
+      clip.url = '';
+      finish('اكتمل ' + number(index) + ' من ٦. أعد تحميل المقطع المتوقف.');
+      button.textContent = 'إعادة التحميل';
+      return;
+    }
+  }
+  finish('اكتمل تشغيل ٦ من ٦');
+};
+window.addEventListener('pagehide',() => cancelPlayback?.());
+document.querySelector('fieldset').onchange = updateReport;
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('report').value);
+    $('message').textContent = 'نُسخ التقرير';
+  } catch {
+    $('report').focus();
+    $('report').select();
+    $('message').textContent = 'حدّد النص وانسخه يدويًا';
+  }
+};
+$('share').hidden = !navigator.share;
+$('share').onclick = async () => {
+  try { await navigator.share({text:$('report').value}); }
+  catch (e) { if (e.name !== 'AbortError') $('message').textContent = 'تعذّرت المشاركة. يمكنك نسخ التقرير.'; }
+};
+void prepare();
+</script>
+</body>
+</html>

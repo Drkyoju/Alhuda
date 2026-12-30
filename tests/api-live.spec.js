@@ -51,7 +51,7 @@ test.describe('Live deploy APIs', () => {
 
   test('POST /api/tts returns audio/mpeg', async ({ request }) => {
     const res = await request.post(`${base}/api/tts`, {
-      data: { text: 'السلام عليكم' },
+      data: { text: 'حَقُّ اللَّهِ عَلَى الْعِبَادِ هُوَ عِبَادَتُهُ وَعَدَمُ الشِّرْكِ بِهِ',speed:1.08,recordedOnly:true },
     });
     if (!res.ok()) {
       const body = await res.text();
@@ -294,4 +294,33 @@ test('mobile reading plays a prompt, Hudhaify and all four answers to completion
     console.log('Mobile audio sequence',result);
     expect(result.ended).toHaveLength(6);
   } finally { await context.close(); }
+});
+
+test('published classroom lifecycle and reviewer pages',async ({request})=>{
+  test.skip(!runLive||!enforceNewVoice,'After deployment only');
+  const headers={'X-Huda-Class':'1'};
+  const post=async data=>{
+    const res=await request.post(base+'/api/classroom',{data,headers});
+    expect(res.status(),data.action).toBe(200);
+    expect(res.headers()['cache-control']).toContain('no-store');
+    return res.json();
+  };
+  const {code,token}=await post({action:'create'});
+  try{
+    const seat=await post({action:'join',code});
+    seat.books.usool={answered:2,correct:1};
+    await post({action:'update',token:seat.token,code,books:seat.books});
+    const roster=await post({action:'watch',code,token});
+    expect(roster.people).toEqual([{seat:1,online:true,books:seat.books}]);
+    await post({action:'leave',code,token:seat.token});
+    expect((await post({action:'watch',code,token})).people).toHaveLength(0);
+    const stats=await post({action:'stats'});
+    expect(stats.sessions).toBeGreaterThanOrEqual(stats.learners);
+  }finally{await post({action:'close',code,token});}
+  const fs=require('node:fs'),path=require('node:path');
+  for(const file of ['device.html','teacher.html','class-teacher.js','classroom.js','games.js','review.html','review-data.js']){
+    const res=await request.get(base+'/'+file);
+    expect(res.ok(),file).toBeTruthy();
+    expect((await res.body()).equals(fs.readFileSync(path.join(__dirname,'..',file))),file).toBe(true);
+  }
 });

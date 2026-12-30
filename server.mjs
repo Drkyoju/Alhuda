@@ -29,6 +29,7 @@ async function sendSpeechStream(stream, res) {
 
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { classroomService } from './classroom.mjs';
 import {recordedLesson, recordedLessonCount} from './narration.mjs';
 import {
   fishAudioConfigured,
@@ -222,6 +223,7 @@ const BLOCKED_STATIC = new Set([
   'wrangler.toml',
   'Dockerfile',
   'server.mjs',
+  'classroom.mjs',
   'package.json',
   'package-lock.json',
 ]);
@@ -353,6 +355,18 @@ app.post(rehearsalPath, (req, res, next) => {
 });
 
 app.use(express.json({ limit: '32kb' }));
+
+const classroom = classroomService();
+setInterval(() => classroom.clean(), 60000).unref();
+app.all('/api/classroom', (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  if (req.method!=='POST' || !req.is('application/json') || req.get('X-Huda-Class')!=='1'
+      || ['cross-site','same-site'].includes(req.get('Sec-Fetch-Site'))) return res.sendStatus(403);
+  const create=req.body?.action==='create', join=req.body?.action==='join';
+  if (!rateLimit(req,create?'class-open':join?'class-join':'class-sync',create?15:join?180:3000)) return res.sendStatus(429);
+  const {status,body}=classroom.handle(req.body);
+  return res.status(status).json(body);
+});
 
 app.use('/api', (req, res, next) => {
   if (req.method === 'OPTIONS') {
@@ -488,6 +502,8 @@ async function handleTts(req, res, textRaw, speedRaw) {
     console.error('[narration]', err.code || 'read failed');
     return sendJson(res, 503, {ok:false, error:'Recording temporarily unavailable'});
   }
+
+  if (req.body?.recordedOnly === true) return sendJson(res,404,{ok:false,error:'Recording unavailable'});
 
   // Express routes HEAD to GET. A metadata probe must not generate speech.
   // A live stream has no known length or seek range until synthesis occurs.
@@ -707,6 +723,10 @@ app.use(express.static(ROOT, {
       'questions-bank-v311.js',
       'questions-delta.js',
       'joy.js',
+      'games.js',
+      'classroom.js',
+      'class-teacher.js',
+      'review-data.js',
       'questions-bank.json',
       'citation-canonical.js',
       'speech-diacritics-map.js',

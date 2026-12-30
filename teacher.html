@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline' 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>لوحة المعلّمات | مكتبة الهدى والحكمة</title>
 <link rel="stylesheet" href="fonts.css?v=1">
 <style>
@@ -80,6 +80,14 @@ bdi,#title{overflow-wrap:anywhere}
 .paper p{max-width:45ch;margin:10px auto;font-size:19px}
 .paper footer{display:flex;gap:18px;justify-content:space-around;flex-wrap:wrap;margin-top:34px}
 .paper footer span{border-top:1px solid #ad955d;padding:6px;min-width:130px}
+#pulse{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:18px;margin-block:16px}
+.meters{display:flex;gap:clamp(20px,4vw,50px);font-size:16px;flex-wrap:wrap}
+.meters div{display:grid}.meters b{font-size:30px;color:var(--leaf);line-height:1.25}
+#liveRoom{background:#e5f1e8;margin-block:14px}#liveRoom .row{margin-block:10px}
+#roomCode{font:700 clamp(21px,4vw,30px) monospace;letter-spacing:.05em;color:#123d32}
+#roomCounts{font-weight:700}#roomLink{width:100%}#roomState{color:#843f24}
+#endRoom{color:#8d3729}
+@media print{#liveRoom,#pulse,#banner,header,#filesHelp{display:none!important}}
 @media(max-width:780px){
  #layout{grid-template-columns:minmax(0,1fr)}
  #roster{max-height:225px}
@@ -114,6 +122,8 @@ bdi,#title{overflow-wrap:anywhere}
 <body>
 <header><div class="wrap row between">
 <div class="row"><img src="icons/org-logo.png" alt="" width="62" height="50"><strong>مكتبة الهدى والحكمة</strong></div>
+<a href="device.html">اختبار الصوت</a>
+<a href="review.html">مراجعة الأسئلة والصوت</a>
 <a href="./">العودة للمكتبة <span aria-hidden="true">←</span></a>
 </div></header>
 <main class="wrap">
@@ -127,20 +137,33 @@ bdi,#title{overflow-wrap:anywhere}
 <h1 id="heading">لوحة المعلّمات</h1>
 <p>تابعي أداء الطالبات في الكتب الثلاثة، واختاري ما يحتاج إلى مراجعة، واطبعي شهادة تشجيع لكل طالبة.</p>
 <div class="row">
+<button id="openRoom">بدء حصّة مباشرة</button>
 <button id="pick">اختيار ملفات التقدّم</button>
 <input id="files" type="file" accept=".json,application/json" multiple hidden>
 <button id="local">عرض تقدّمي على هذا الجهاز</button>
 </div>
 </section>
-<details><summary>كيف أحصل على ملفات الطالبات؟</summary>
-<p>تفتح كل طالبة إعدادات المكتبة وتختار «تصدير نسخة احتياطية». بعد موافقتها، اختاري أحدث ملف لكل طالبة بصيغة JSON. استخدمي أسماء مميزة إن تشابهت الأسماء. لا تختاري ملف تقييمات الجولة.</p></details>
+<section class="panel" id="pulse" aria-labelledby="pulse-title">
+<div><h2 id="pulse-title">نشاط المكتبة</h2><p class="hint">آخر ٥ دقائق · تقدير بحسب تبويبات المتصفّح، وقد تتكرّر الزيارات.</p><p class="hint" id="pulseTime">جارٍ الاتصال…</p></div>
+<div class="meters"><div><b id="visits">—</b>زيارة نشطة</div><div><b id="learners">—</b>زيارة فيها إجابة</div></div>
+</section>
+<section class="panel" id="liveRoom" hidden aria-labelledby="roomHeading">
+<div class="row between"><h2 id="roomHeading">الحصّة المباشرة</h2><button id="endRoom">إنهاء الحصّة</button></div>
+<p>أرسلي رابط الدعوة للطالبات أو اطلبي منهنّ اختيار «الانضمام لحصّة» وكتابة الرمز. لكل طالبة رقم مقعد خاص بها.</p>
+<div class="row"><strong id="roomCode" dir="ltr"></strong><button id="shareRoom" class="primary">نسخ رابط الدعوة</button><button id="syncRoom">تحديث الآن</button></div>
+<input dir="ltr" readonly hidden id="roomLink" aria-label="رابط الدعوة">
+<p id="roomCounts"></p>
+<p class="hint">تُحسب محاولات الحصّة فقط، وتشمل التكرار. احتفظي بهذا التبويب مفتوحًا للتحكّم فيها. ينتهي الحفظ المؤقت عند إغلاق الحصّة أو إعادة تشغيل الخادم أو بعد ٨ ساعات من بدئها، أيّها أقرب.</p>
+<p id="roomState" role="status"></p></section>
+<div id="filesHelp"><details><summary>كيف أحصل على ملفات الطالبات؟</summary>
+<p>تفتح كل طالبة إعدادات المكتبة وتختار «تصدير نسخة احتياطية». بعد موافقتها، اختاري أحدث ملف لكل طالبة بصيغة JSON. استخدمي أسماء مميزة إن تشابهت الأسماء. لا تختاري ملف تقييمات الجولة.</p></details></div>
 <div id="notice" role="status" aria-live="polite"></div>
 <section id="empty"><svg width="68" height="68" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12Q15 8 24 15Q33 8 43 12V38Q33 34 24 41Q15 34 5 38ZM24 15V41M11 20L18 22M11 27L18 29M37 20L30 22M37 27L30 29"/></svg>
-<div><h2>ابدئي بسجلّ طالبة واحدة</h2><p>اختاري ملفًا واحدًا لعرض الإجابات الصحيحة والمحاولات في كل كتاب. أضيفي ملفات أخرى لتظهَر نتائج المجموعة. تبقى البيانات في هذه الصفحة فقط حتى إغلاقها أو تحديثها.</p></div></section>
+<div><h2 id="emptyHeading">ابدئي حصّة أو افتحي سجلّ طالبة</h2><p id="emptyBody">ابدئي حصّة لمتابعة الإجابات تلقائيًا، أو اختاري ملفًا واحدًا لعرض الإجابات الصحيحة والمحاولات في كل كتاب. أضيفي ملفات أخرى لتظهَر نتائج المجموعة. تبقى البيانات في هذه الصفحة فقط حتى إغلاقها أو تحديثها.</p></div></section>
 <div id="layout" hidden>
 <aside class="panel">
 <div class="row between"><h2>سجلّ الطالبات</h2><button id="clear">مسح القائمة</button></div>
-<input type="search" id="search" placeholder="بحث بالاسم" aria-label="بحث بالاسم" autocomplete="off" maxlength="80">
+<input type="search" id="search" placeholder="بحث بالاسم أو رقم المقعد" aria-label="بحث بالاسم أو رقم المقعد" autocomplete="off" maxlength="80">
 <div id="roster" aria-label="اختيار سجلّ"></div>
 </aside>
 <section class="panel" id="report" aria-labelledby="title">
@@ -151,15 +174,15 @@ bdi,#title{overflow-wrap:anywhere}
 <div>الإجابات الصحيحة<span id="correct"></span></div>
 <div>الدقّة<span id="accuracy"></span></div>
 </div>
-<h3>الدقّة في كل كتاب</h3>
+<h3>الدقّة بحسب النشاط</h3>
 <div id="books"></div>
-<p class="hint">تشمل المحاولات تكرار السؤال. تُحسب الدقّة بقسمة عدد الإجابات الصحيحة على مجموع المحاولات المسجّلة في الكتب.</p>
+<p class="hint">تشمل المحاولات تكرار السؤال. تُحسب الدقّة بقسمة عدد الإجابات الصحيحة على مجموع المحاولات المسجّلة.</p>
 <div id="next"></div>
 <div id="rounds" hidden><h3>آخر الجولات المحفوظة</h3><ul id="history"></ul></div>
 <div id="certTools" hidden><button id="certificate" class="primary">معاينة شهادة تشجيع</button></div>
 </section>
 </div>
-<p class="hint" style="margin-top:18px">تحليل محلي بلا رفع للملفات أو تعديل لسجلّ المكتبة. مسح القائمة لا يحذف الملفات الأصلية. أغلقي اللوحة عند الانتهاء على جهاز مشترك.</p>
+<p class="hint" style="margin-top:18px">يتم تحليل الملفات على جهازك فقط. لا نرفع الملفات ولا نعدّل سجلّ المكتبة. مسح القائمة لا يحذف الملفات الأصلية. أغلقي اللوحة عند الانتهاء على جهاز مشترك.</p>
 </main>
 <dialog id="sheet" aria-labelledby="certTitle">
 <div class="row between"><label for="recipient">الاسم على الشهادة</label><input id="recipient" type="text" autocomplete="off" maxlength="60"><button id="close">إغلاق</button></div>
@@ -178,8 +201,8 @@ bdi,#title{overflow-wrap:anywhere}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const names = { tawheed:'كتاب التوحيد', usool:'الأصول الثلاثة', nawawi:'الأربعون النووية' };
-const keys = Object.keys(names);
+const names = { tawheed:'كتاب التوحيد', usool:'الأصول الثلاثة', nawawi:'الأربعون النووية', general:'التدريب العام والألعاب' };
+const keys = ['tawheed','usool','nawawi','general'];
 const format = new Intl.NumberFormat('ar-SA');
 const num = x => format.format(x);
 const date = x => new Date(x).toLocaleDateString('ar-SA-u-ca-gregory',{year:'numeric',month:'long',day:'numeric'});
@@ -244,11 +267,12 @@ function render(){
   roster();
   const row=rows.get(selected), books=row?row.books:group(), sum=total(books);
   label('title',row?row.name:'أداء المجموعة');
-  label('source',!row?'يشمل الملخّص كل السجلّات المضافة. البحث يغيّر قائمة الأسماء فقط.':row.local?'من تقدّم هذا الجهاز':Number.isFinite(row.at)?'تاريخ تصدير الملف '+date(row.at):'من ملف تقدّم محلي');
-  $('remove').hidden=!row;
+  label('source',!row?'يشمل الملخّص كل السجلّات المضافة. البحث يغيّر قائمة الأسماء فقط.':row.live?(row.online?'متّصلة الآن · الحصّة الحالية':'آخر اتصال قبل أكثر من دقيقة ونصف · الحصّة الحالية'):row.local?'من تقدّم هذا الجهاز':Number.isFinite(row.at)?'تاريخ تصدير الملف '+date(row.at):'من ملف تقدّم محلي');
+  $('remove').hidden=!row||!!row.live;
   label('attempts',num(sum.answered));label('correct',num(sum.correct));label('accuracy',pct(sum));
   $('books').replaceChildren();
   for(const b of books){
+    if(b.key==='general'&&!b.answered)continue;
     const item=node('div',''),heading=node('div',''),track=node('div',''),fill=node('span','');
     item.className='book'+(b.answered&&b.correct/b.answered<.7?' low':'');
     heading.className='row between';
@@ -259,8 +283,8 @@ function render(){
     $('books').append(item);
   }
   const focus=books.filter(b=>b.answered&&b.correct<b.answered).sort((a,b)=>a.correct/a.answered-b.correct/b.answered)[0];
-  const missing=books.find(b=>!b.answered);
-  label('next',focus?'اقترحي مراجعة «'+names[focus.key]+'» أولًا. سجّل أقل دقّة بين الكتب المجرّبة، بعدد أخطاء بلغ '+num(focus.answered-focus.correct)+'.':
+  const missing=books.find(b=>b.key!=='general'&&!b.answered);
+  label('next',focus?'اقترحي مراجعة «'+names[focus.key]+'» أولًا. سجّل أقل دقّة بين التدريبات المجرّبة، بعدد أخطاء بلغ '+num(focus.answered-focus.correct)+'.':
     missing?'اقترحي جولة قصيرة في «'+names[missing.key]+'» لبدء تسجيل المحاولات.':'كل المحاولات المسجّلة صحيحة. اقترحي جولة تجمع الكتب الثلاثة.');
   $('history').replaceChildren();
   $('rounds').hidden=!row?.history.length;
@@ -334,5 +358,6 @@ $('close').onclick=()=>$('sheet').close();
 $('sheet').onclose=()=>{$('recipient').value='';label('awardName','');label('award','');};
 $('print').onclick=()=>{if(clean($('recipient').value))window.print();};
 </script>
+<script src="class-teacher.js?v=1"></script>
 </body>
 </html>

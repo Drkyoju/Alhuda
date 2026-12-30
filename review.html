@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>مراجعة الأسئلة | مكتبة الهدى والحكمة</title>
+<link rel="stylesheet" href="fonts.css?v=1">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#123e33;--muted:#516962;--deep:#103f35;--leaf:#106047;--paper:#fffefa;--line:#d4e0d8;--mint:#e5f3eb;--gold:#855b1d;--flag:#983c24}
+body{margin:0;background:#f6f5ee;color:var(--ink);font:500 17px/1.65 Tajawal,"Geeza Pro",Tahoma,sans-serif}
+h1,h2,h3,p{margin:0;text-wrap:pretty}
+h1,h2,.arabic{font-family:Amiri,"Geeza Pro",serif}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.45}
+h2{font-size:27px;line-height:1.55}
+h3{font-size:18px}
+a,button,input,select,textarea{color:inherit;font:inherit;min-width:0;max-width:100%;min-height:46px}
+button,input,select,textarea{border:1px solid #9bb3a6;border-radius:10px;background:var(--paper);padding:7px 12px}
+input,select,textarea{width:100%}
+textarea{resize:vertical;display:block;line-height:1.6}
+button,a{font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+a{text-underline-offset:5px}
+button:hover:not(:disabled){background:var(--mint)}
+button:disabled{cursor:default;opacity:.6}
+.primary{background:var(--leaf);color:white;border-color:transparent}
+.primary:hover:not(:disabled){background:var(--deep)}
+:focus-visible{outline:3px solid #cb8720;outline-offset:3px}
+.wrap{width:min(1160px,93%);margin-inline:auto}
+.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.between{justify-content:space-between}
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+header .wrap{padding-block:12px}
+main{padding:26px 0 64px}
+.hint,.hint label{color:var(--muted);font-size:16px}
+.strong,label{font-weight:700}
+label{font-size:16px;display:block}
+label input,label select,label textarea{margin-top:4px;font-weight:500}
+.notice{border-inline-start:4px solid var(--gold);padding:8px 12px;background:#fff0ce;margin-top:10px}
+.warn{color:var(--flag)}
+.title-count{color:var(--leaf);font-size:18px;font-weight:700}
+.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:20px;background:var(--deep);color:#fff;border-radius:18px;padding:20px 24px}
+.summary .flex{gap:6px}
+.summary .count{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.summary p{color:#ddf0e7;font-size:15px}
+progress{display:block;appearance:none;border:0;width:100%;height:7px;background:#467269;border-radius:12px;overflow:hidden;margin:8px 0;color:#f1cd83}
+progress::-webkit-progress-bar{background:#467269}
+progress::-webkit-progress-value{background:#f1cd83}
+progress::-moz-progress-bar{background:#f1cd83}
+.filters{display:grid;grid-template-columns:1.5fr .9fr 1.15fr 1.12fr auto;align-items:end;gap:12px;padding:20px 0 16px}
+.filters input,.filters select{font-size:16px}
+.navigator{margin-bottom:15px;scroll-margin-top:14px}
+.navigator select{flex:1;width:auto;max-width:590px}
+.navigator b{font-weight:700}
+.layout{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(306px,1fr);align-items:start;gap:20px}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--paper);padding:22px;overflow-wrap:anywhere;min-width:0;box-shadow:0 3px 9px #103f3505}
+aside{display:grid;gap:16px}
+aside label{margin-top:12px}
+aside p{margin-top:4px}
+.eyebrow{color:var(--gold);font-weight:700;font-size:16px}
+.actions{margin-top:12px;gap:8px}
+#sound{min-height:30px;padding-top:8px}
+#segments{list-style:none;padding:0;margin:0}
+.part{border-block-start:1px solid var(--line);padding-block:14px}
+.part:last-child{padding-bottom:0}
+.part[data-playing]{background:#e5f4ed;box-shadow:8px 0 0 #e5f4ed,-8px 0 0 #e5f4ed}
+.part .tools{display:flex;gap:8px;align-items:center}
+.tools select{width:auto;max-width:165px;font-size:16px}
+.listen{color:var(--leaf);display:flex;gap:6px}
+.listen svg{flex-shrink:0}
+.segment-number{font-weight:800;font-size:16px;color:var(--muted)}
+.part .arabic{font-size:25px;line-height:1.95;padding-block:8px 0}
+.part[data-kind=prompt] .arabic{font-weight:700;font-size:27px}
+.part[data-kind=verse] .arabic{line-height:2.15}
+.key{color:var(--leaf);background:var(--mint);padding:2px 8px;border-radius:8px;font-size:15px;font-weight:700}
+select[data-status=approved]{color:var(--leaf);background-color:var(--mint)}
+select[data-status=flag]{color:var(--flag);background-color:#fff1e8;border-color:#bb8567}
+details{font-size:16px;color:var(--muted);margin-top:6px}
+summary{cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:4px 0}
+details .arabic{font-size:22px}
+.source{background:#fbf6e8;margin:18px 0 0;border-radius:12px;padding:14px 16px}
+.source .arabic{font-size:22px;line-height:1.95}
+#sourceName{font-size:16px;color:var(--gold);font-weight:700}
+#identity{font-variant-numeric:tabular-nums;display:inline-block;max-width:100%;user-select:all;overflow-wrap:anywhere}
+#finishNav{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+#finishNav button{flex:1}
+@media(max-width:980px){
+.filters{grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+.filters label:first-child{grid-column:span 2}
+.filters label:nth-child(2){grid-row:2;grid-column:1}
+.filters label:nth-child(3){grid-row:2;grid-column:2}
+.filters label:nth-child(4){grid-row:3;grid-column:span 2}
+.filters button{grid-row:3}
+.layout{grid-template-columns:minmax(0,1fr) minmax(280px,.72fr)}
+.summary{gap:16px}
+}
+@media(min-width:761px) and (max-width:980px){
+.filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+.filters label:first-child{grid-column:span 3}
+.filters label:nth-child(4){grid-row:2;grid-column:span 2}
+.filters button{grid-row:1;grid-column:4}
+}
+@media(max-width:760px){
+main{padding-top:18px}
+.layout{display:flex;flex-direction:column;gap:14px;align-items:stretch}
+.card{padding:16px}
+.summary{grid-template-columns:1fr;gap:12px;padding:16px}
+.summary p{font-size:15px}
+.summary progress{margin:4px 0}
+.summary .count{font-size:18px}
+.navigator b{width:100%}
+.navigator select{flex-basis:100%;max-width:none}
+.navigator button{flex:1}
+.filters{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+.filters label:first-child{grid-column:span 3}
+.filters label:nth-child(3){grid-column:span 2}
+.filters select{padding-inline:5px}
+.tools{flex:1;justify-content:flex-end}
+.part .arabic,.part[data-kind=prompt] .arabic{font-size:23px}
+.part .flex{gap:6px}
+}
+@media(max-width:490px){
+header .flex{gap:6px}
+header a{flex-basis:100%;justify-content:flex-start;min-height:36px}
+header .wrap{padding-block:8px}
+header button{flex:1}
+.part .tools{flex-basis:100%}
+.part .tools select{flex:1;max-width:none}
+.filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+.filters label:first-child{grid-column:span 2}
+.filters label:nth-child(3){grid-column:2}
+.filters label:nth-child(4){grid-column:1/-1}
+.filters button{grid-row:4;grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap flex between">
+<a href="teacher.html">العودة إلى لوحة المعلّمات</a>
+<div class="flex">
+<button id="import" disabled>استيراد مراجعة</button>
+<input type="file" id="file" accept=".json,application/json" hidden aria-label="ملف المراجعة">
+<button class="primary" id="export" disabled>تصدير المراجعة</button>
+</div>
+</div></header>
+<main class="wrap">
+<div class="flex between"><h1>مراجعة الأسئلة</h1><span class="title-count" id="complete"></span></div>
+<p>استمعي إلى التسجيلات وقارنيها بالنص. سجّلي قرارًا مستقلًا لكل مقطع، ثم راجعي صياغة السؤال ودليله.</p>
+<p class="hint">تُحفظ الملاحظات في هذا المتصفح فقط. صدّري نسخة بصيغة JSON لحفظها أو نقلها. لا تغيّر المراجعات محتوى المسابقة.</p>
+<p id="storage" role="status" class="hint"></p>
+<p id="message" class="notice" role="status" hidden></p>
+<p id="loading" role="status" class="notice">جارٍ تحميل بنك الأسئلة…</p>
+<noscript>فعّلي جافاسكربت لعرض الأسئلة وحفظ الملاحظات.</noscript>
+<div id="desk" hidden>
+<section class="summary" id="summary" aria-label="التقدّم في مراجعة البنك كاملًا"></section>
+<section class="filters" aria-label="تصفية الأسئلة">
+<label>البحث<input type="search" id="search" placeholder="رقم السؤال أو كلمة من النص" autocomplete="off"></label>
+<label>الكتاب<select id="book"><option value="">كل الكتب</option></select></label>
+<label>حالة المراجعة<select id="status">
+<option value="">كل الحالات</option>
+<option value="incomplete">غير مكتملة</option>
+<option value="audio">تنتظر الاستماع أو القرار</option>
+<option value="language">بانتظار التدقيق اللغوي</option>
+<option value="scholar">بانتظار التدقيق الشرعي</option>
+<option value="flag">بحاجة إلى تصحيح</option>
+<option value="notes">تتضمّن ملاحظات</option>
+<option value="complete">مكتملة</option>
+</select></label>
+<label>المحتوى<select id="kind">
+<option value="">كل الأسئلة</option>
+<option value="verse">تتضمّن آية</option>
+<option value="span">عدّة آيات</option>
+<option value="quote">استشهاد من الكتاب</option>
+<option value="explanation">توضيح بلا استشهاد</option>
+<option value="topic">موضوع فقط</option>
+<option value="mc">اختيار من متعدّد</option>
+<option value="tf">صح أو خطأ</option>
+</select></label>
+<button id="reset">مسح التصفية</button>
+</section>
+<nav class="navigator flex" id="navigator" aria-label="التنقّل بين الأسئلة">
+<b id="position" role="status"></b>
+<select id="jump" aria-label="انتقلي إلى سؤال بالرقم أو النص"></select>
+<button id="prev">السابق</button><button id="next">التالي</button>
+</nav>
+<p id="outside" class="notice" hidden>لم يعد هذا السؤال يطابق التصفية. يمكنكِ إكمال ملاحظاتك هنا أو الانتقال إلى نتيجة أخرى.</p>
+<p id="empty" class="card" hidden>لا توجد أسئلة تطابق التصفية. غيّري معايير البحث أو امسحي التصفية.</p>
+<div class="layout" id="question">
+<article class="card" aria-labelledby="heading">
+<p class="eyebrow" id="topic"></p>
+<h2 id="heading" tabindex="-1"></h2>
+<div class="actions flex">
+<button id="playAll" class="primary">استماع بالترتيب</button>
+<button id="stop" disabled>إيقاف</button>
+</div>
+<p class="hint" id="sound" role="status"></p>
+<ol id="segments" aria-label="النصوص والتسجيلات بترتيب الاستماع"></ol>
+<section class="source" aria-label="المصدر">
+<h3 id="sourceName"></h3><p id="citation"></p>
+<details><summary>معرّف السؤال</summary><bdi id="identity" dir="ltr"></bdi></details>
+</section>
+</article>
+<aside aria-label="قرارا المراجعة">
+<section class="card" id="language"><h2>التدقيق اللغوي</h2>
+<p class="hint">راجعي وضوح السؤال وضبط الكلمات وصياغة جميع الخيارات ومطابقتها للنطق.</p></section>
+<section class="card" id="scholar"><h2>التدقيق الشرعي</h2>
+<p class="hint">تتحقّق المختصّة من الإجابة وسلامة الاستدلال بالرجوع إلى الأصل. أضيفي مرجعًا عند الحاجة.</p></section>
+<p class="hint" id="saved" role="status"></p>
+<p class="hint">تُسجَّل نهاية الاستماع فقط عند اكتمال المقطع. يتطلّب كل اعتماد اختيارًا منكِ، ولا يصدر عن الموقع تلقائيًا.</p>
+</aside>
+</div>
+<nav class="flex" id="finishNav" aria-label="متابعة المراجعة"><button id="back">السؤال السابق</button><button class="primary" id="forward">السؤال التالي</button></nav>
+</div>
+</main>
+<script src="review-data.js?v=0f690b70b3287db9c8633316"></script>
+<script>
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const data = window.ALHUDA_REVIEW;
+if (!data || data.edition !== '0f690b70b3287db9c8633316' || data.questions?.length !== 605) {
+  $('loading').textContent = 'تعذّر تحميل النسخة المطابقة من الأسئلة. أعيدي تحميل الصفحة عند الاتصال بالإنترنت.';
+  return;
+}
+const num = n => String(n).replace(/\d/g, c => '٠١٢٣٤٥٦٧٨٩'[c]);
+const fold = s => s.normalize('NFKD').toLowerCase().replace(/[\p{M}ـ]/gu,'').replace(/ٱ/g,'ا').replace(/ى/g,'ي')
+  .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\s+/g,' ').trim();
+const make = (tag, text, css) => {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (css) el.className = css;
+  return el;
+};
+const addOption = (select,label,value) => {
+  const option = make('option',label);
+  option.value = value;
+  select.append(option);
+  return option;
+};
+const labels = {audio:'المقاطع السمعية',language:'التدقيق اللغوي',scholar:'التدقيق الشرعي'};
+const statuses = {pending:'بانتظار المراجعة',approved:'معتمد',flag:'يحتاج تصحيحًا'};
+const surahs = {1:'الفاتحة',2:'البقرة',3:'آل عمران',4:'النساء',5:'المائدة',6:'الأنعام',7:'الأعراف',9:'التوبة',12:'يوسف',14:'إبراهيم',16:'النحل',17:'الإسراء',27:'النمل',34:'سبأ',41:'فصلت',47:'محمد',51:'الذاريات',53:'النجم',54:'القمر',64:'التغابن',74:'المدثر',76:'الإنسان',96:'العلق',103:'العصر',108:'الكوثر'};
+const fields = new Map();
+const questions = data.questions.map((q,i) => {
+  const speechPart = (text,n) => ({text,speech:q.speech?.[n] || text,speed:n ? 1.12 : 1.08});
+  const parts = [
+    {part:'prompt',label:'السؤال',...speechPart(q.question,0)},
+    ...q.verses.map(key => {
+      const [s,a] = key.split(':');
+      return {part:'verse-'+key,label:'سورة '+surahs[s]+' · الآية '+num(a),text:data.verses[key],verse:key};
+    }),
+    ...q.answers.map((text,n) => ({part:'answer-'+n,label:'الخيار '+['أ','ب','ج','د'][n],
+      correct:n===q.correct,...speechPart(text,n+1)}))
+  ];
+  const items = [...parts,{part:'language',label:labels.language},{part:'scholar',label:labels.scholar}];
+  for (const item of items) {
+    item.key = q.id+'/'+item.part;
+    item.group = item.text ? 'audio' : item.part;
+    fields.set(item.key,{...item,id:q.id,number:i+1,question:q.question});
+  }
+  const index = fold([q.id,q.topic,data.books[q.book],q.citation,...parts.flatMap(p => [p.label,p.text,p.verse])].join(' '));
+  return {...q,number:i+1,parts,items,index};
+});
+const storageKey = 'alhuda.review.v1.'+data.edition;
+const entries = new Map();
+const current = item => entries.get(item.key) || {status:'pending',note:'',heard:false};
+let blocked = false;
+let lastSaved = null;
+let active = null;
+let results = [];
+const message = text => {
+  $('message').hidden = !text;
+  $('message').textContent = text;
+};
+function parseReview(raw) {
+  const file = JSON.parse(raw);
+  if (file.schema!=='alhuda.review.1' || file.edition!==data.edition || !Array.isArray(file.entries)
+    || file.entries.length>fields.size) throw Error('edition');
+  const fresh = new Map();
+  for (const row of file.entries) {
+    const key = row.id+'/'+row.part;
+    const item = fields.get(key);
+    if (!item || row.id!==item.id || row.part!==item.part || fresh.has(key)
+      || !Object.keys(statuses).includes(row.status) || typeof row.note!=='string' || row.note.length>1000
+      || typeof row.heard!=='boolean' || (item.group!=='audio' && row.heard)
+      || (item.group==='audio' && !row.heard && row.status==='approved')) throw Error('entry');
+    fresh.set(key,{status:row.status,note:row.note,heard:row.heard});
+  }
+  return fresh;
+}
+function serialize(includeText=false) {
+  return JSON.stringify({schema:'alhuda.review.1',edition:data.edition,
+    entries:Array.from(entries,([key,value]) => {
+      const {id,part,number,label,question,text} = fields.get(key);
+      return {id,part,...value,...(includeText ? {number,label,question,text} : {})};
+    })},null,includeText?2:0);
+}
+function storageWarning(text) {
+  blocked=true;
+  $('storage').textContent=text+' صدّري نسخة قبل مغادرة الصفحة.';
+  $('storage').className='notice warn';
+  $('saved').textContent='التغييرات في هذه الصفحة مؤقتة. صدّري نسخة للاحتفاظ بها.';
+}
+try {
+  lastSaved = localStorage.getItem(storageKey);
+  if (lastSaved!==null) for (const [key,row] of parseReview(lastSaved)) entries.set(key,row);
+} catch {
+  storageWarning('تعذّر فتح السجل المحلي.');
+}
+function save() {
+  if (blocked) return;
+  try {
+    if (localStorage.getItem(storageKey)!==lastSaved) {
+      storageWarning('تغيّر السجل في نافذة أخرى. حُفظت نسختها دون استبدال.');
+      return;
+    }
+    const raw = serialize();
+    localStorage.setItem(storageKey,raw);
+    lastSaved=raw;
+    $('saved').textContent='حُفظت آخر التغييرات في هذا المتصفح.';
+  } catch {
+    storageWarning('تعذّر حفظ التغييرات محليًا.');
+  }
+}
+function edit(item,change) {
+  const entry = {...current(item),...change};
+  if (entry.status==='pending' && !entry.note && !entry.heard) entries.delete(item.key);
+  else entries.set(item.key,entry);
+  save();
+  if (change.note===undefined) updateSummary();
+  if ((change.note===undefined && $('status').value) || $('status').value==='notes') filter(true);
+}
+$('export').onclick=() => {
+  const blob = new Blob([serialize(true)],{type:'application/json;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const link = make('a');
+  link.href=url;
+  link.download='alhuda-review-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async event => {
+  const file=event.target.files[0];
+  event.target.value='';
+  if (!file) return;
+  stop();
+  try {
+    if (file.size>32*1024*1024) throw Error('size');
+    const incoming=parseReview(await file.text());
+    const add=[];
+    let conflicts=0;
+    for(const [key,entry] of incoming) {
+      if (!entries.has(key)) add.push([key,entry]);
+      else if(JSON.stringify(entry)!==JSON.stringify(entries.get(key))) conflicts++;
+    }
+    const info='السجلات الجديدة '+num(add.length)+'، والتعارضات '+num(conflicts)+'. ستبقى السجلات المحلية عند التعارض.';
+    if (add.length && !window.confirm(info+' هل تريدين إضافة السجلات الجديدة؟')) return;
+    for (const [key,value] of add) entries.set(key,value);
+    if (add.length) save();
+    message(info+(blocked?' التغييرات مؤقتة إلى أن تصدّري نسخة.':''));
+    updateSummary();
+    filter(false,active?.id);
+  } catch {
+    message('تعذّرت قراءة الملف. اختاري ملف JSON سليمًا مصدّرًا من نسخة الأسئلة نفسها.');
+  }
+};
+const approved = item => current(item).status==='approved';
+const complete = q => q.items.every(approved);
+for (const [group,name] of Object.entries(labels)) {
+  const block=make('div'), line=make('div',undefined,'flex between');
+  const title=make('h3',name), count=make('span','','count'), meter=make('progress'), detail=make('p');
+  count.id=group+'Count';
+  meter.id=group+'Progress';
+  meter.max=group==='audio'?questions.reduce((n,q)=>n+q.parts.length,0):questions.length;
+  meter.setAttribute('aria-label',name+' المعتمدة');
+  detail.id=group+'Info';
+  line.append(title,count);
+  block.append(line,meter,detail);
+  $('summary').append(block);
+}
+function updateSummary() {
+  const tally={audio:0,language:0,scholar:0}, flags={...tally};
+  let heard=0;
+  for (const [key,entry] of entries) {
+    const {group}=fields.get(key);
+    if (entry.heard) heard++;
+    if (entry.status==='approved') tally[group]++;
+    if (entry.status==='flag') flags[group]++;
+  }
+  $('complete').textContent='اكتملت مراجعة '+num(questions.filter(complete).length)+' من '+num(questions.length)+' سؤالًا';
+  for(const group of Object.keys(labels)) {
+    const meter=$(group+'Progress');
+    meter.value=tally[group];
+    $(group+'Count').textContent=num(meter.value)+' من '+num(meter.max);
+    const prefix=group==='audio'?'اكتمل سماع '+num(heard):'بانتظار القرار '+num(meter.max-meter.value-flags[group]);
+    $(group+'Info').textContent=prefix+' · للتصحيح '+num(flags[group]);
+  }
+}
+function matches(q,search,book,status,kind) {
+  if (book && q.book!==book) return false;
+  if (search && (/^\d+$/.test(search) ? q.number!==Number(search) : !q.index.includes(search))) return false;
+  if (kind==='verse' && !q.verses.length || kind==='span' && q.verses.length<2 ||
+      kind==='quote' && !q.quote || kind==='topic' && (q.citation || q.verses.length) ||
+      kind==='explanation' && (!q.citation || q.quote || q.verses.length) ||
+      kind==='mc' && q.answers.length===2 || kind==='tf' && q.answers.length!==2) return false;
+  if (!status) return true;
+  if (status==='complete') return complete(q);
+  if (status==='incomplete') return !complete(q);
+  if (status==='flag') return q.items.some(item => current(item).status==='flag');
+  if (status==='notes') return q.items.some(item => current(item).note.trim());
+  return q.items.some(item=>item.group===status && current(item).status==='pending');
+}
+function nav() {
+  const index=results.indexOf(active);
+  $('outside').hidden=!active||index>=0;
+  $('empty').hidden=!!active;
+  $('question').hidden=!active;
+  $('finishNav').hidden=!active;
+  $('jump').disabled=!results.length;
+  $('jump').value=active?.id||'';
+  $('position').textContent=(index>=0?'النتيجة '+num(index+1)+' من ':'النتائج ')+num(results.length);
+  $('prev').disabled=$('back').disabled=!results.some(q=>q.number<active.number);
+  $('next').disabled=$('forward').disabled=!results.some(q=>q.number>active.number);
+}
+function filter(keep=false,prefer='') {
+  const search=fold($('search').value), book=$('book').value, status=$('status').value, kind=$('kind').value;
+  results=questions.filter(q=>matches(q,search,book,status,kind));
+  $('jump').replaceChildren();
+  const options=document.createDocumentFragment();
+  for (const q of results) {
+    const text=Array.from(q.question);
+    addOption(options,num(q.number)+' · '+text.slice(0,66).join('')+(text.length>66?'…':''),q.id);
+  }
+  $('jump').append(options);
+  if (!keep) selectQuestion(results.find(q=>q.id===prefer)||results[0]||null);
+  else nav();
+}
+for(const [key,title] of Object.entries(data.books)) addOption($('book'),title,key);
+for(const id of ['book','kind','status']) $(id).onchange=()=>filter();
+$('search').oninput=()=>filter();
+$('reset').onclick=()=>{
+  for(const id of ['search','book','kind','status']) $(id).value='';
+  filter();
+};
+$('jump').onchange=()=>selectQuestion(results.find(q=>q.id===$('jump').value));
+function move(direction,scroll) {
+  const next=(direction>0?results:[...results].reverse()).find(q=>direction*(q.number-active.number)>0);
+  if (!next) return;
+  selectQuestion(next);
+  if (scroll) {
+    $('navigator').scrollIntoView({block:'start'});
+    $('heading').focus({preventScroll:true});
+  }
+}
+$('prev').onclick=()=>move(-1,false);
+$('next').onclick=()=>move(1,false);
+$('back').onclick=()=>move(-1,true);
+$('forward').onclick=()=>move(1,true);
+function setStatus(select,item) {
+  const value=current(item);
+  select.value=value.status;
+  select.dataset.status=value.status;
+  if (item.group==='audio') {
+    select.querySelector('[value="approved"]').disabled=!value.heard;
+    select.querySelector('[value="pending"]').textContent=value.heard?'بانتظار القرار':'لم يكتمل السماع';
+  }
+}
+function decision(item) {
+  const select=make('select');
+  select.dataset.part=item.part;
+  select.setAttribute('aria-label','قرار '+(item.group==='audio'?'سماع ':'')+item.label);
+  for(const [key,title] of Object.entries(statuses)) addOption(select,title,key);
+  setStatus(select,item);
+  select.onchange=()=>{
+    if (!(item.group==='audio' && select.value==='approved' && !current(item).heard)) edit(item,{status:select.value});
+    setStatus(select,item);
+  };
+  return select;
+}
+function note(item) {
+  const label=make('label',item.group==='audio'?'ملاحظة على '+item.label:'الملاحظة والتعديل المقترح');
+  const input=make('textarea');
+  input.value=current(item).note;
+  input.dataset.part=item.part;
+  input.maxLength=1000;
+  input.rows=item.group==='audio'?2:3;
+  input.placeholder=item.group==='scholar'?'المرجع، موضع الدليل، أو وجه التصحيح…':'حدّدي موضع الملاحظة واقترحي التصحيح…';
+  input.oninput=()=>edit(item,{note:input.value});
+  label.append(input);
+  return label;
+}
+function segment(item,index) {
+  const li=make('li',undefined,'part');
+  li.dataset.kind=item.verse?'verse':item.part==='prompt'?'prompt':'answer';
+  const line=make('div',undefined,'flex between');
+  const meta=make('div',undefined,'flex');
+  meta.append(make('span',num(index+1)+' · '+item.label,'segment-number'));
+  if(item.correct) meta.append(make('span','مفتاح الإجابة','key'));
+  const tools=make('div',undefined,'tools');
+  const listen=make('button','استماع','listen');
+  listen.setAttribute('aria-label','استماع إلى '+item.label);
+  listen.onclick=()=>play([item]);
+  const select=decision(item);
+  tools.append(listen,select);
+  line.append(meta,tools);
+  const body=make('p',item.verse?'﴿ '+item.text+' ﴾':item.text,'arabic');
+  const details=make('details');
+  details.open=!!current(item).note || current(item).status==='flag';
+  details.append(make('summary',item.verse?'ملاحظة على التلاوة':'نص طلب التسجيل وملاحظاته'));
+  if (!item.verse) details.append(make('p',item.speech,'arabic'));
+  details.append(note(item));
+  select.addEventListener('change',()=>{if(select.value==='flag') details.open=true;});
+  li.append(line,body,details);
+  controls.set(item.key,{li,select});
+  return li;
+}
+const controls = new Map();
+function selectQuestion(q) {
+  stop();
+  active=q;
+  controls.clear();
+  nav();
+  if (!active) return;
+  $('topic').textContent=[data.books[q.book],q.topic,q.page].filter(Boolean).join('  ·  ');
+  $('heading').textContent='السؤال '+num(q.number)+'  ·  '+(q.answers.length===2?'صح أو خطأ':'اختيار من متعدّد');
+  $('sound').textContent='الاعتماد متاح بعد سماع المقطع كاملًا.';
+  $('segments').replaceChildren(...q.parts.map(segment));
+  $('sourceName').textContent=q.citation?(q.quote?'الاستشهاد من الكتاب':'توضيح الإجابة'):(q.verses.length?'الدليل القرآني':'موضوع المراجعة');
+  $('citation').className=q.citation?'arabic':'';
+  $('citation').textContent=q.citation||(q.verses.length?'الآيات المعروضة أعلاه هي الدليل المرتبط بالسؤال.':'المتاح اسم الكتاب والموضوع فقط. ارجعي إلى الأصل لتوثيق الإجابة.');
+  $('identity').textContent=q.id;
+  for(const item of q.items.slice(-2)) {
+    const section=$(item.part);
+    section.querySelectorAll('label').forEach(el=>el.remove());
+    const label=make('label','قرار المراجعة');
+    label.append(decision(item));
+    section.append(label,note(item));
+  }
+}
+// Fetch only the recording explicitly selected. The server disallows live generation in this mode.
+const audio=new Audio();
+audio.preload='none';
+let sequence=null;
+let url='';
+function clearClip() {
+  audio.onended=audio.onerror=null;
+  audio.pause();
+  audio.removeAttribute('src');
+  if (url) URL.revokeObjectURL(url);
+  url='';
+  document.querySelectorAll('[data-playing]').forEach(el=>el.removeAttribute('data-playing'));
+}
+function stop(text='توقّف الاستماع.') {
+  if (sequence) sequence.abort();
+  sequence=null;
+  clearClip();
+  $('stop').disabled=true;
+  $('sound').textContent=text;
+}
+function waitForEnd(signal) {
+  return new Promise((resolve,reject)=>{
+    const finish=error=>{
+      signal.removeEventListener('abort',cancel);
+      audio.onended=audio.onerror=null;
+      if(error) reject(error);
+      else resolve();
+    };
+    const cancel=()=>finish(Error('stopped'));
+    signal.addEventListener('abort',cancel,{once:true});
+    audio.onended=()=>finish();
+    audio.onerror=()=>finish(Error('media'));
+    audio.play().catch(cancel);
+  });
+}
+async function play(parts) {
+  stop();
+  const controller=sequence=new AbortController();
+  const {signal}=controller;
+  $('stop').disabled=false;
+  let label='';
+  try {
+    for(const item of parts) {
+      label=item.label;
+      const node=controls.get(item.key);
+      node.li.dataset.playing='true';
+      $('sound').textContent='تحميل تسجيل '+label+'…';
+      const [surah,ayah]=(item.verse||'').split(':');
+      const timeout=setTimeout(()=>{if(sequence===controller) stop('انتهت مهلة تحميل '+label+'. أعيدي المحاولة.');},30000);
+      let blob;
+      try {
+        const res=item.verse
+          ?await fetch('/api/quran-audio?surah='+surah+'&ayah='+ayah+'&reciter=hudhaify',{signal})
+          :await fetch('/api/tts',{signal,method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({text:item.speech,speed:item.speed,recordedOnly:true})});
+        if (!res.ok || !/^audio\//i.test(res.headers.get('Content-Type')||'')) throw Error('no recording');
+        if (!item.verse && res.headers.get('X-TTS-Source')!=='reviewed-recording'
+          && res.headers.get('X-TTS-Provider')!=='fish-lemma-clip') throw Error('not archived');
+        blob=await res.blob();
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (signal.aborted || controller!==sequence) return;
+      url=URL.createObjectURL(blob);
+      audio.src=url;
+      $('sound').textContent='الآن تستمعين إلى '+label+'.';
+      await waitForEnd(signal);
+      if (signal.aborted || controller!==sequence) return;
+      if (!current(item).heard) edit(item,{heard:true});
+      setStatus(node.select,item);
+      clearClip();
+    }
+    stop('انتهى الاستماع. اختاري قرارك لكل مقطع.');
+  } catch {
+    if (sequence===controller) stop('تعذّر تشغيل تسجيل '+label+'. تحقّقي من الاتصال وأعيدي المحاولة.');
+  }
+}
+$('playAll').onclick=()=>play(active.parts);
+$('stop').onclick=()=>stop();
+window.addEventListener('pagehide',()=>stop());
+$('import').disabled=$('export').disabled=false;
+updateSummary();
+filter();
+$('desk').hidden=false;
+$('loading').hidden=true;
+})();
+</script>
+</body>
+</html>

@@ -7741,6 +7741,7 @@ function goHome() {
 }
 
 function logout() {
+  window.dispatchEvent(new Event('huda-logout'));
   void db.auth.signOut().catch(() => {});
   state.user = null; state.userType = ''; state.userName = '';
   state.homeworkId = null;
@@ -8333,7 +8334,8 @@ function pick(btn, isOk) {
   const expEl = document.getElementById('fb-exp');
   const selfBox = document.getElementById('fb-self-correct');
   const pickedText = btn?.textContent || '';
-  rememberAnswer(isOk, isOk ? pickedText : pickedText);
+  rememberAnswer(isOk, pickedText);
+  window.hudaAttempt?.(q?.book || state.book, !!isOk);
   if (q?.id && typeof recordQuestionAttempt === 'function') recordQuestionAttempt(q.id, isOk);
 
   if (isOk) {

@@ -342,6 +342,7 @@ function ask(){
    if(finished||queue[pos]!==current)return
    finished=true
    let ok=i===current.c,level=ok?Math.min(4,(log[current.id]?.stage||0)+1):0,interval=[0,1,3,7,14][level]
+   window.hudaAttempt?.(book,ok)
    log[current.id]={stage:level,due:today()+interval};persist()
    for(const opt of ans.children)opt.disabled=true
    if(!ok)b.dataset.state='wrong'
@@ -789,24 +790,26 @@ display()
   </div>
 
 <script src="citation-canonical-v338.js?v=385"></script>
-  <script src="lesson-revisions.js?v=395"></script>
-  <script src="lesson-verses.js?v=395"></script>
-  <script src="question-verse-map.js?v=395"></script>
+  <script src="lesson-revisions.js?v=396"></script>
+  <script src="lesson-verses.js?v=396"></script>
+  <script src="question-verse-map.js?v=396"></script>
   <script src="ayah-snippet-map.js?v=385"></script>
   <script src="speech-pronunciation-lexicon.js?v=25"></script>
   <script src="allah-irab.browser.js?v=364"></script>
   <script src="baked-tts.browser.js?v=2"></script>
-  <script src="speech-diacritics-core.js?v=395"></script>
-  <script src="speech-diacritics-map.js?v=395" defer></script>
+  <script src="speech-diacritics-core.js?v=396"></script>
+  <script src="speech-diacritics-map.js?v=396" defer></script>
   <script src="questions-bank-v311.js?v=385"></script>
-  <script src="questions-delta.js?v=395"></script>
-  <script src="alhuda-assets.js?v=395"></script>
+  <script src="questions-delta.js?v=396"></script>
+  <script src="alhuda-assets.js?v=396"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="app.js?v=353" defer></script>
+  <script src="app.js?v=354" defer></script>
 <script src="auth.js?v=16" defer></script>
 <script src="enhancements.js?v=18" defer></script>
 <script src="platform.js?v=25" defer></script>
 <script src="joy.js?v=1" defer></script>
+<script src="classroom.js?v=1" defer></script>
+<script src="games.js?v=1" defer></script>
 <script defer>
 document.addEventListener('DOMContentLoaded', () => {
   (async function boot() {
@@ -992,6 +995,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const btn=document.createElement('button');btn.type='button';btn.textContent=value;
    btn.onclick=()=>{
     for(const item of answers.children)item.disabled=true;
+    window.hudaAttempt?.('general',n===correct);
     if(n!==correct){miss.push(round[i]);btn.dataset.state='wrong'}
     answers.children[correct].dataset.state='right';bar.value=i+1;
     note.textContent=(n===correct?'أحسنت! ':'الإجابة الصحيحة هي '+choices[correct]+'. ')+why;
