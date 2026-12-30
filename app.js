@@ -1837,7 +1837,7 @@ function toggleSound() {
 const TTS_FISH_VOICE = '7f6ed586aa064506b2d1a5ab0d071727';
 let TTS_VOICE = TTS_FISH_VOICE;
 /** Bump when the lesson voice changes so IndexedDB does not replay the previous voice. */
-const TTS_CACHE_VER = 'v89';
+const TTS_CACHE_VER = 'v90';
 /**
  * Lesson Fish and Hudhaify play on one HTML media element.
  * A Web Audio gain stage (createMediaElementSource) took the sound off that
@@ -2063,7 +2063,19 @@ function preloadSlotIsLive(slot) {
   return !!(cached && cached.exp > Date.now());
 }
 
+// Mobile webviews can receive the entire file back from a byte-range probe.
+// Download checked audio once and play a local Blob that supports seeking.
+function preferLocalLessonAudio() {
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+}
 function preloadTtsMedia(text, fishSpeed = TTS_FISH_SPEED_QUESTION) {
+  if (preferLocalLessonAudio()) {
+    if (text && navigator.onLine !== false) {
+      void ensureTtsObjectUrl(text, TTS_VOICE, undefined, fishSpeed).catch(() => {});
+    }
+    return;
+  }
   const clean = String(text || '').trim();
   if (clean.length < 2) return;
   const key = ttsTicketCacheKey(clean, fishSpeed);
@@ -5437,6 +5449,16 @@ async function speakTextCloud(text, btn, voice = TTS_VOICE, playbackRate = TTS_D
     ttsObjectUrl = url;
     ttsAudio = useSharedPlayback(url);
     assertLive();
+    await playTtsElement(btn, playbackRate, onStarted, myToken);
+    return;
+  }
+  if (preferLocalLessonAudio()) {
+    ttsAbort = new AbortController();
+    const local = await ensureTtsObjectUrl(text, voice, ttsAbort.signal, fishSpeed);
+    assertLive();
+    if (!local) throw new Error('empty audio');
+    ttsObjectUrl = local;
+    ttsAudio = useSharedPlayback(local);
     await playTtsElement(btn, playbackRate, onStarted, myToken);
     return;
   }

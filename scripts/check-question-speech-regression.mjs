@@ -7,7 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')+'/';
 const candidate=root;
 const dbArg=process.argv.find(a=>a.startsWith('--db-dir='));
 const dbDir=dbArg?path.resolve(dbArg.slice(9))+'/':null;
-const loaded=Object.fromEntries(['lesson-revisions.js','lesson-verses.js','questions-bank-v311.js','question-verse-map.js','citation-canonical-v338.js','ayah-snippet-map.js','speech-pronunciation-lexicon.js','allah-irab.browser.js','speech-diacritics-core.js','speech-diacritics-map.js','baked-tts.browser.js','alhuda-assets.js','app.js'].map(n=>[n,fs.readFileSync(fs.existsSync(candidate+n)?candidate+n:root+n,'utf8')]))
+const loaded=Object.fromEntries(['lesson-revisions.js','lesson-verses.js','questions-bank-v311.js','questions-delta.js','question-verse-map.js','citation-canonical-v338.js','ayah-snippet-map.js','speech-pronunciation-lexicon.js','allah-irab.browser.js','speech-diacritics-core.js','speech-diacritics-map.js','baked-tts.browser.js','alhuda-assets.js','app.js'].map(n=>[n,fs.readFileSync(fs.existsSync(candidate+n)?candidate+n:root+n,'utf8')]))
 const mem=()=>{const m=new Map;return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}
 const noop=()=>{}, noNetwork=()=>{throw Error('No network allowed in QA VM')}
 const fake={localStorage:mem(),sessionStorage:mem(),window:null,document:{getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:noop,removeEventListener:noop,createElement:()=>({style:{},setAttribute:noop,dataset:{},classList:{add:noop,remove:noop}}),head:{appendChild:noop},body:{classList:{add:noop,remove:noop},style:{}}},navigator:{onLine:false,userAgent:'QA offline'},location:{href:'http://127.0.0.1/',search:'',hostname:'127.0.0.1'},setTimeout:()=>0,setInterval:()=>0,clearTimeout:noop,clearInterval:noop,queueMicrotask:noop,requestAnimationFrame:()=>0,cancelAnimationFrame:noop,console:{log:noop,debug:noop,warn:noop,error:noop},fetch:noNetwork,Audio:function(){},addEventListener:noop,removeEventListener:noop,AbortController,Blob,URL,TextEncoder,TextDecoder}
@@ -21,7 +21,8 @@ const app=loaded['app.js'];const stop=app.lastIndexOf('/* ── Init ── */'
 assert.ok(stop>0)
 vm.runInContext(app.slice(0,stop),ctx,{filename:'app.js',timeout:10000})
 console.log('VM loaded exactly published assets (production initialization suppressed; no external network).')
-const raw=ctx.QUESTIONS_BANK
+const raw=ctx.PRELOADED_QUESTIONS
+assert.ok(raw, 'Bundled question delta not applied')
 const DB=Object.fromEntries(Object.keys(raw).map(book=>[book,dbDir&&fs.existsSync(dbDir+'questions-db-'+book+'.json')?JSON.parse(fs.readFileSync(dbDir+'questions-db-'+book+'.json')):[]]))
 ctx.QA_DB=DB
 const result=vm.runInContext(`
@@ -195,7 +196,7 @@ const result=vm.runInContext(`
    ok(!/([\\u064b-\\u065f])\\1/.test(stripForSpeech(expected)),'no adjacent duplicate harakat',q,{field});
  }
  exact(verifiedLessonPronunciation({id:'cdcf1909-c177-465a-8192-c6ba6fd2bdd7'},'q','نص آخر'),'','do not override changed consonants');
- audit('bundle',byBook)
+ audit('bundle',PRELOADED_QUESTIONS)
  if(Object.values(QA_DB).some(x=>x.length>0)){
    audit('database',QA_DB);
    exact(JSON.stringify([...output.bundle.wordingMarked].sort()),JSON.stringify([...output.database.wordingMarked].sort()),'no unresolved markers in bundle or cloud');

@@ -198,6 +198,7 @@ test('deployed voice reads a full question and four distinct age choices', async
     expect(res.status()).toBe(200);
     expect(res.headers()['x-tts-voice']).toBe(LESSON_VOICE_ID);
     expect(res.headers()['x-tts-provider']).toBe('fish');
+    expect(res.headers()['x-tts-source']).toBe('reviewed-recording');
     const buffer = await res.body();
     const seconds = await page.evaluate(async b64=>{
       const ctx = new OfflineAudioContext(1,1,16000);
@@ -218,6 +219,7 @@ test('reviewed narrations are identical after rollout, including mobile range re
   const dir=path.join(__dirname,'../tts-lemma-clips');
   const recordings=JSON.parse(fs.readFileSync(path.join(dir,'pronunciation.json'),'utf8'));
   const hashes = new Set();
+  let fullFileResponses = 0;
   for(const [text,{speed,file}] of Object.entries(recordings)){
     const ticket=await request.post(base+'/api/tts-ticket',{data:{text,speed}});
     expect(ticket.status()).toBe(200);
@@ -228,8 +230,18 @@ test('reviewed narrations are identical after rollout, including mobile range re
     const bytes=await res.body();
     expect(bytes.equals(fs.readFileSync(path.join(dir,file))),file).toBe(true);
     const partial=await request.get(url,{headers:{Range:'bytes=0-1'}});
-    expect(partial.status(),file).toBe(206);
-    expect((await partial.body()).toString('ascii'),file).toBe('RI');
+    if (partial.status() === 206) {
+      expect(partial.headers()['content-range'],file).toBe('bytes 0-1/'+bytes.length);
+      expect((await partial.body()).toString('ascii'),file).toBe('RI');
+    } else {
+      // Some edges return the full recording. Exercise the same download as mobile Safari.
+      expect(partial.status(),file).toBe(200);
+      expect((await partial.body()).equals(bytes),file).toBe(true);
+      const mobile = await request.post(base+'/api/tts',{data:{text,speed}});
+      expect(mobile.status(),file).toBe(200);
+      expect((await mobile.body()).equals(bytes),file).toBe(true);
+      fullFileResponses++;
+    }
     const decoded=await page.evaluate(async raw=>{
       const decoder=new OfflineAudioContext(1,1,24000);
       const a=await decoder.decodeAudioData(Uint8Array.from(atob(raw),c=>c.charCodeAt(0)).buffer);
@@ -239,5 +251,47 @@ test('reviewed narrations are identical after rollout, including mobile range re
     hashes.add(require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
   }
   expect(hashes.size).toBe(Object.keys(recordings).length);
-  console.log('Verified reviewed WAVs '+hashes.size);
+  console.log('Verified reviewed WAVs '+hashes.size+', full-file fallbacks '+fullFileResponses);
+});
+
+test('mobile reading plays a prompt, Hudhaify and all four answers to completion',async ({browser})=>{
+  test.skip(!runLive || !enforceNewVoice,'Only check after rollout');
+  test.setTimeout(120000);
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,
+    userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'});
+  try {
+    const page=await context.newPage();
+    await page.addInitScript(()=>{
+      localStorage.setItem('voiceOn','false');
+      localStorage.setItem('soundOn','false');
+      localStorage.setItem('voiceReadAnswers','true');
+    });
+    await page.goto(base+'/');
+    await expect(page.locator('#login-hint')).toContainText('٦٠٥');
+    await page.locator('#planLesson').click();
+    await page.locator('#leaveSeries').click();
+    const result=await page.evaluate(async ()=>{
+      if (!preferLocalLessonAudio()) throw Error('mobile clip path not selected');
+      const item = getAllQuestions('tawheed').find(q=>q.type==='mc' && q.a?.length===4 &&
+        getPrimaryVerseKeyForQuestion(q) && getQuestionQuranKeys(q,getPrimaryVerseKeyForQuestion(q)).length===1);
+      if (!item) throw Error('missing test question');
+      state.questions=[item];state.idx=0;state.displayAnswerOrder=[3,1,0,2];
+      const ended=[],start=[],track=new WeakSet();
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(){
+        if(!track.has(this)){
+          track.add(this);
+          this.addEventListener('playing',()=>{if(this.duration>0.3)start.push(this.duration)});
+          this.addEventListener('ended',()=>{if(this.duration>0.3)ended.push(this.duration)});
+        }
+        return play.apply(this,arguments);
+      };
+      try {
+        await speakQuestion({fromTap:true});
+        return {ended,start,verse:getPrimaryVerseKeyForQuestion(item)};
+      } finally { HTMLMediaElement.prototype.play=play; }
+    });
+    console.log('Mobile audio sequence',result);
+    expect(result.ended).toHaveLength(6);
+  } finally { await context.close(); }
 });

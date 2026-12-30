@@ -29,6 +29,7 @@ async function sendSpeechStream(stream, res) {
 
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import {recordedLesson, recordedLessonCount} from './narration.mjs';
 import {
   fishAudioConfigured,
   resolveFishModel,
@@ -227,6 +228,7 @@ const BLOCKED_STATIC = new Set([
 
 function isBlockedStatic(relPath) {
   const base = path.basename(relPath);
+  if (base === 'narration.mjs' || path.posix.normalize('/'+relPath).startsWith('/narration/')) return true;
   if (BLOCKED_STATIC.has(base)) return true;
   if (base.startsWith('.env')) return true;
   if (relPath.includes('node_modules') || relPath.includes('.git') || relPath.includes('.wrangler')) return true;
@@ -372,6 +374,7 @@ app.get('/api/tts-status', (req, res) => {
     skipBakedTts: true,
     localClipRanges: true,
     reviewedClipCount: reviewedAudio.size,
+    recordedLessonCount,
     fishConfigured: fish,
     fishModel: fish ? fishModel : null,
     fishVoiceConfigured: !!(fish && fishVoice),
@@ -466,6 +469,24 @@ async function handleTts(req, res, textRaw, speedRaw) {
     res.setHeader('X-TTS-Lemma-File', lemmaClip.file);
     res.setHeader('X-TTS-Allah', 'fish-nfc-irab');
     return sendAudioBuffer(req, res, fs.readFileSync(lemmaClip.absPath));
+  }
+
+  // Prefer the checked recording for this exact vocalized line and speed.
+  // A new question or a changed reading can still use live speech.
+  try {
+    const recording = await recordedLesson(textRaw, speedRaw);
+    if (recording) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.setHeader('X-TTS-Provider', 'fish');
+      res.setHeader('X-TTS-Source', 'reviewed-recording');
+      res.setHeader('X-TTS-Voice', LEMMA_CLIP_VOICE_ID);
+      res.setHeader('X-TTS-Speed', String(Number(speedRaw ?? 1.08)));
+      return sendAudioBuffer(req, res, recording);
+    }
+  } catch (err) {
+    console.error('[narration]', err.code || 'read failed');
+    return sendJson(res, 503, {ok:false, error:'Recording temporarily unavailable'});
   }
 
   // Express routes HEAD to GET. A metadata probe must not generate speech.
