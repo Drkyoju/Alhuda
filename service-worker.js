@@ -4,11 +4,14 @@
 // On install we skipWaiting() so players leave stale UI (e.g. old «شرح» block)
 // without needing a manual toast tap. clients.claim() on activate.
 
-const CACHE = 'alhuda-v393';
+const CACHE = 'alhuda-v394';
 // Precache both the quiz and its pronunciation data for repeat visits.
 const ASSETS = [
   './',
   './index.html',
+  './teacher.html',
+  './joy.js',
+  './questions-delta.js',
   './manifest.json',
   './citation-canonical-v338.js',
   './lesson-revisions.js',
@@ -22,7 +25,7 @@ const ASSETS = [
   './baked-tts.browser.js',
   './speech-diacritics-core.js',
   './questions-bank-v311.js',
-  './version-v393.js',
+  './version-v394.js',
   './app.js',
   './auth.js',
   './platform.js',
@@ -133,7 +136,7 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))
+        .catch(() => caches.match(e.request).then((r) => r || caches.match(url.pathname.endsWith('/teacher.html') ? './teacher.html' : './index.html')))
     );
     return;
   }

@@ -182,6 +182,7 @@ body.login-mode #login-screen .login-hero{border-radius:18px 18px 4px 4px!import
       <button class="btn btn-white" onclick="toggleVoice()" id="voice-btn" style="width:100%;margin-bottom:10px;">🗣️ القراءة الصوتية</button>
       <button class="btn btn-white" onclick="toggleVoiceAnswers()" id="voice-answers-btn" style="width:100%;margin-bottom:10px;">📢 قراءة الإجابات</button>
       <button class="btn btn-white" onclick="syncProgressAcrossDevices()" style="width:100%;margin-bottom:10px;">☁️ مزامنة التقدّم</button>
+      <a class="btn btn-white" href="./teacher.html" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;min-height:48px;margin-bottom:10px">لوحة المعلّمات والشهادات</a>
       <button class="btn btn-white" onclick="exportProgressBackup()" style="width:100%;margin-bottom:10px;">⬇️ تصدير نسخة احتياطية</button>
       <button class="btn btn-white" onclick="importProgressBackup()" style="width:100%;">⬆️ استيراد تقدّم</button>
     </div>
@@ -259,7 +260,7 @@ body.login-mode #login-screen .login-hero{border-radius:18px 18px 4px 4px!import
         </picture></div>
         <h1 class="brand-title">مكتبة جمعية الهدى والحكمة التعليمية</h1>
         <div class="brand-sub">أسئلة تعليمية تفاعلية من برامج الجمعية</div>
-        <p class="login-q-count" id="login-hint">٧٤٩ سؤال في انتظارك</p>
+        <p class="login-q-count" id="login-hint" role="status" aria-live="polite" aria-atomic="true">جارٍ تجهيز الأسئلة…</p>
         <div class="login-features" id="login-features">
           <button type="button" class="login-feature" id="btn-levels-preview">مستويات وشارات</button>
           <button type="button" class="login-feature" id="btn-leaderboard-preview">لوحة المتصدرين</button>
@@ -788,22 +789,24 @@ display()
   </div>
 
 <script src="citation-canonical-v338.js?v=385"></script>
-  <script src="lesson-revisions.js?v=392"></script>
-  <script src="lesson-verses.js?v=392"></script>
-  <script src="question-verse-map.js?v=392"></script>
+  <script src="lesson-revisions.js?v=394"></script>
+  <script src="lesson-verses.js?v=394"></script>
+  <script src="question-verse-map.js?v=394"></script>
   <script src="ayah-snippet-map.js?v=385"></script>
   <script src="speech-pronunciation-lexicon.js?v=25"></script>
   <script src="allah-irab.browser.js?v=364"></script>
   <script src="baked-tts.browser.js?v=2"></script>
-  <script src="speech-diacritics-core.js?v=393"></script>
-  <script src="speech-diacritics-map.js?v=392" defer></script>
+  <script src="speech-diacritics-core.js?v=394"></script>
+  <script src="speech-diacritics-map.js?v=394" defer></script>
   <script src="questions-bank-v311.js?v=385"></script>
-  <script src="alhuda-assets.js?v=393"></script>
+  <script src="questions-delta.js?v=394"></script>
+  <script src="alhuda-assets.js?v=394"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="app.js?v=351" defer></script>
+  <script src="app.js?v=352" defer></script>
 <script src="auth.js?v=16" defer></script>
 <script src="enhancements.js?v=18" defer></script>
 <script src="platform.js?v=25" defer></script>
+<script src="joy.js?v=1" defer></script>
 <script defer>
 document.addEventListener('DOMContentLoaded', () => {
   (async function boot() {

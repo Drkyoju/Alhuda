@@ -1837,7 +1837,7 @@ function toggleSound() {
 const TTS_FISH_VOICE = '7f6ed586aa064506b2d1a5ab0d071727';
 let TTS_VOICE = TTS_FISH_VOICE;
 /** Bump when the lesson voice changes so IndexedDB does not replay the previous voice. */
-const TTS_CACHE_VER = 'v88';
+const TTS_CACHE_VER = 'v89';
 /**
  * Lesson Fish and Hudhaify play on one HTML media element.
  * A Web Audio gain stage (createMediaElementSource) took the sound off that
@@ -2201,7 +2201,7 @@ function rememberStreamedTts(key, mediaUrl, el) {
         const res = await fetch(mediaUrl, { cache: 'only-if-cached', mode: 'same-origin' });
         if (!res.ok) return;
         const blob = await res.blob();
-        if (!(await ttsBlobLooksLikeMp3(blob))) return;
+        if (!(await isLessonAudioBlob(blob))) return;
         if (ttsBlobMemoryCache.has(key)) return;
         rememberTtsObjectUrl(key, URL.createObjectURL(blob));
         void putTtsBlobInIdb(key, blob);
@@ -2234,10 +2234,19 @@ function rememberTtsObjectUrl(key, objectUrl) {
   }
 }
 
-function ttsBlobLooksLikeMp3(blob) {
+function isLessonAudioBlob(blob) {
   if (!(blob instanceof Blob) || !(blob.size > 500)) return Promise.resolve(false);
-  return blob.slice(0, 4).arrayBuffer().then((buf) => {
+  return blob.slice(0, 44).arrayBuffer().then((buf) => {
     const head = new Uint8Array(buf);
+    if (blob.type === 'audio/wav') {
+      const view = new DataView(buf);
+      return head.length === 44 && view.getUint32(0) === 0x52494646 &&
+        view.getUint32(4, true) + 8 === blob.size && view.getUint32(8) === 0x57415645 &&
+        view.getUint32(12) === 0x666d7420 && view.getUint16(20,true) === 1 &&
+        view.getUint16(22,true) === 1 && view.getUint32(24,true) === 24000 &&
+        view.getUint16(34,true) === 16 && view.getUint32(36) === 0x64617461 &&
+        view.getUint32(40,true) + 44 === blob.size;
+    }
     return (
       (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) ||
       (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) // ID3
@@ -2337,7 +2346,7 @@ async function fetchTtsBlob(text, voice = TTS_VOICE, signal, fishSpeed = TTS_FIS
           /* miss — cached HTML must not be treated as speech */
         } else {
           const blob = await bakedRes.blob();
-          if (await ttsBlobLooksLikeMp3(blob)) {
+          if (await isLessonAudioBlob(blob)) {
             rememberTtsObjectUrl(key, URL.createObjectURL(blob));
             void putTtsBlobInIdb(key, blob);
             return blob;
@@ -2352,7 +2361,7 @@ async function fetchTtsBlob(text, voice = TTS_VOICE, signal, fishSpeed = TTS_FIS
   // Offline: wait fully for IDB (only source).
   const idbLookup = (async () => {
     const cached = await getTtsBlobFromIdb(key);
-    if (cached && await ttsBlobLooksLikeMp3(cached)) return cached;
+    if (cached && await isLessonAudioBlob(cached)) return cached;
     return null;
   })();
   let cached = null;
@@ -2438,15 +2447,11 @@ async function fetchTtsBlob(text, voice = TTS_VOICE, signal, fishSpeed = TTS_FIS
         const blob = await res.blob();
         // Reject tiny/corrupt bodies so they never poison memory or IDB.
         if (!blob.size || blob.size < 500) throw new Error('empty audio');
-        const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
-        const isMp3 =
-          (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) ||
-          (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33);
-        if (!isMp3) throw new Error('tts not mp3');
+        if (!await isLessonAudioBlob(blob)) throw new Error('invalid lesson audio');
         const provider = (res.headers.get('X-TTS-Provider') || '').toLowerCase();
         rememberTtsObjectUrl(key, URL.createObjectURL(blob));
         // Persist Fish clips — faster replay across questions in the same session.
-        if (provider === 'baked' || provider === 'fish') {
+        if (provider === 'baked' || provider === 'fish' || provider === 'fish-lemma-clip') {
           void putTtsBlobInIdb(key, blob);
         }
         recordAzureTtsUsage(text.length, res.headers.get('X-TTS-Provider'));
@@ -7240,14 +7245,14 @@ function updateLoginQuestionHint() {
     hint.textContent = 'النموذج التجريبي فقط — ٨ أسئلة لكل كتاب';
     return;
   }
-  const total = QUESTION_BOOKS.reduce((n, b) => n + (QUESTIONS[b]?.length || 0), 0);
-  if (total <= 0) return;
-  const allLoaded = QUESTION_BOOKS.every((b) => bookLoadState[b]);
-  if (allLoaded) {
-    hint.textContent = arabicNum(total) + ' سؤال في انتظارك';
-  } else {
-    hint.textContent = 'جاري تجهيز الأسئلة… (حالياً ' + arabicNum(total) + ')';
-  }
+  // Only count playable records after corrections and de-duplication.
+  const ready = QUESTION_BOOKS.every(book => bookLoadState[book]);
+  const total = getAllQuestions('merge3').length;
+  const message = !ready ? 'جارٍ تجهيز الأسئلة…'
+    : !total ? 'لا توجد أسئلة متاحة حاليًا'
+    : 'الأسئلة المتاحة في الكتب الثلاثة · ' + arabicNum(total);
+  if (hint.textContent !== message) hint.textContent = message;
+  hint.setAttribute('aria-busy', String(!ready));
 }
 
 function refreshBookFromNetwork(book) {
@@ -7331,7 +7336,7 @@ function loadRemainingBooksInBackground() {
 
 function seedQuestionsFromBundle() {
   // Prefer static full bank (works offline / without Supabase).
-  const bank = (typeof window !== 'undefined' && window.QUESTIONS_BANK) || null;
+  const bank = (typeof window !== 'undefined' && (window.PRELOADED_QUESTIONS || window.QUESTIONS_BANK)) || null;
   if (bank) {
     let seeded = false;
     for (const book of QUESTION_BOOKS) {

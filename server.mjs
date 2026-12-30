@@ -408,6 +408,15 @@ async function requestSpeechWithBackoff(request, res) {
 const reviewedAudio = new Map(Object.entries(JSON.parse(
   fs.readFileSync(new URL('./tts-lemma-clips/reviewed.json', import.meta.url), 'utf8')
 )).map(([key, value]) => [key, { speed: value.speed, bytes: Buffer.from(value.audio, 'base64') }]));
+const pronunciationClips = JSON.parse(fs.readFileSync(
+  new URL('./tts-lemma-clips/pronunciation.json', import.meta.url), 'utf8'
+));
+for (const [key, entry] of Object.entries(pronunciationClips)) {
+  const bytes = fs.readFileSync(new URL('./tts-lemma-clips/' + entry.file, import.meta.url));
+  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WAVE'
+      || bytes.readUInt32LE(4) !== bytes.length - 8) throw Error('Invalid narration file');
+  reviewedAudio.set(key, {speed: entry.speed, bytes});
+}
 function reviewedSpeech(raw, speed) {
   const key = raw.replace(/[^ء-ي ]/gu, '').trim();
   const clip = reviewedAudio.get(key);
@@ -429,7 +438,7 @@ async function handleTts(req, res, textRaw, speedRaw) {
 
   const reviewed = reviewedSpeech(textRaw, speedRaw === undefined ? 1.08 : speedRaw);
   if (reviewed) {
-    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Type', reviewed.toString('ascii', 0, 4) === 'RIFF' ? 'audio/wav' : 'audio/mpeg');
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-TTS-Provider', 'fish-lemma-clip');
     res.setHeader('X-TTS-Model', 'lemma-clip');
@@ -675,6 +684,8 @@ app.use(express.static(ROOT, {
       'question-verse-map.js',
       'questions-bank.js',
       'questions-bank-v311.js',
+      'questions-delta.js',
+      'joy.js',
       'questions-bank.json',
       'citation-canonical.js',
       'speech-diacritics-map.js',

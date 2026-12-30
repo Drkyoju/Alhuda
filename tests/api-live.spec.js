@@ -210,3 +210,34 @@ test('deployed voice reads a full question and four distinct age choices', async
   }
   expect(unique.size).toBe(5);
 });
+
+test('reviewed narrations are identical after rollout, including mobile range requests',async ({request,page})=>{
+  test.skip(!runLive||!enforceNewVoice,'Only check after rollout');
+  test.setTimeout(150000);
+  const fs=require('node:fs'),path=require('node:path');
+  const dir=path.join(__dirname,'../tts-lemma-clips');
+  const recordings=JSON.parse(fs.readFileSync(path.join(dir,'pronunciation.json'),'utf8'));
+  const hashes = new Set();
+  for(const [text,{speed,file}] of Object.entries(recordings)){
+    const ticket=await request.post(base+'/api/tts-ticket',{data:{text,speed}});
+    expect(ticket.status()).toBe(200);
+    const url=base+'/api/tts?ticket='+encodeURIComponent((await ticket.json()).ticket);
+    const res=await request.get(url);
+    expect(res.status(),file).toBe(200);
+    expect(res.headers()['content-type'],file).toMatch(/^audio\/wav/);
+    const bytes=await res.body();
+    expect(bytes.equals(fs.readFileSync(path.join(dir,file))),file).toBe(true);
+    const partial=await request.get(url,{headers:{Range:'bytes=0-1'}});
+    expect(partial.status(),file).toBe(206);
+    expect((await partial.body()).toString('ascii'),file).toBe('RI');
+    const decoded=await page.evaluate(async raw=>{
+      const decoder=new OfflineAudioContext(1,1,24000);
+      const a=await decoder.decodeAudioData(Uint8Array.from(atob(raw),c=>c.charCodeAt(0)).buffer);
+      return a.duration>0.3 && a.getChannelData(0).some(x=>Math.abs(x)>0.01);
+    },bytes.toString('base64'));
+    expect(decoded,file).toBe(true);
+    hashes.add(require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
+  }
+  expect(hashes.size).toBe(Object.keys(recordings).length);
+  console.log('Verified reviewed WAVs '+hashes.size);
+});

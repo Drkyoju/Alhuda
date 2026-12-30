@@ -70,6 +70,9 @@ function updateServiceWorker(src, cacheName, swNum) {
 
 function updateIndexHtml(src, { sw, app }) {
   let out = src;
+  if (sw != null) {
+    out = out.replace(/((?:questions-delta|lesson-revisions|lesson-verses|question-verse-map|speech-diacritics-map)\.js\?v=)\d+/g, (_, prefix) => prefix + sw);
+  }
   if (sw != null && /speech-diacritics-core\.js\?v=\d+/.test(out)) {
     out = out.replace(/(speech-diacritics-core\.js\?v=)\d+/, `$1${sw}`);
   }

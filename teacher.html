@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>لوحة المعلّمات | مكتبة الهدى والحكمة</title>
+<link rel="stylesheet" href="fonts.css?v=1">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#133e33;--muted:#4f655e;--deep:#113f34;--leaf:#116046;--paper:#fffefa;--line:#d7e1d9;--mint:#e4f1e8;--gold:#855c1e}
+body{margin:0;font:500 17px/1.65 Tajawal,"Geeza Pro",Tahoma,sans-serif;color:var(--ink);background:#f6f5ed}
+h1,h2,h3,p{margin:0;text-wrap:pretty}
+h1,h2,.script{font-family:Amiri,"Geeza Pro",serif;line-height:1.45}
+h1{font-size:clamp(32px,4vw,48px)}
+h2{font-size:28px}
+h3{font-size:18px}
+button,a,input,select{font:inherit;color:inherit;min-height:46px}
+button,input,select{max-width:100%;border:1px solid #99b3a5;border-radius:10px;background:var(--paper);padding:8px 14px}
+button,a{cursor:pointer;font-weight:700;transition:background .18s}
+button:hover{background:var(--mint)}
+button:disabled{cursor:default;opacity:.6}
+a{display:inline-flex;align-items:center;gap:7px;text-underline-offset:5px}
+:focus-visible{outline:3px solid #cb8720;outline-offset:3px}
+.primary{background:var(--leaf);color:#fff;border-color:transparent}
+.primary:hover{background:#104332}
+header{border-bottom:1px solid var(--line);background:var(--paper)}
+.wrap{width:min(1130px,92%);margin-inline:auto}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.between{justify-content:space-between}
+header .wrap{padding-block:14px}
+header a{font-size:16px}
+header img{object-fit:contain;width:62px;height:50px}
+main{padding-block:28px 64px}
+#banner{position:relative;overflow:hidden;background:var(--deep);color:#fff;border-radius:18px;padding:clamp(23px,4vw,44px);isolation:isolate}
+#banner>svg{position:absolute;width:360px;max-width:32%;height:100%;left:0;top:0;z-index:-1;color:#daba78}
+#banner p{color:#e1f0e9;max-width:64ch;margin-block:5px 23px}
+#banner .row{max-width:74%}
+#banner button{padding-inline:20px;background:transparent;color:#fafffa;border-color:#89b1a1}
+#banner button:hover{background:#23624f}
+#banner button:first-child{background:#ffe5ad;color:#213d30;border-color:transparent}
+#banner button:first-child:hover{background:#ffedc9}
+small,.hint,summary,details{color:var(--muted);font-size:15px}
+summary{cursor:pointer;font-weight:bold;padding-block:10px}
+details{margin-block:14px}
+details p{max-width:85ch}
+#notice:not(:empty){border-inline-start:4px solid var(--gold);padding:10px 14px;background:#fff6e0;margin-bottom:16px}
+#empty,.panel,dialog{padding:clamp(18px,3vw,30px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
+#empty{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+#empty p{max-width:70ch;margin-top:6px;color:var(--muted)}
+#empty svg{color:var(--leaf);background:var(--mint);padding:10px;border-radius:16px}
+#layout{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2.2fr);gap:18px;align-items:start}
+aside.panel{padding:16px}
+#roster{display:grid;gap:6px;max-height:60vh;overflow:auto;padding:6px;margin-inline:-6px}
+#roster button{min-width:0;display:flex;text-align:right;justify-content:space-between;gap:8px;border:1px solid transparent;background:transparent;align-items:center}
+#roster button:hover{background:#f2f8f3}
+#roster button[aria-pressed=true]{background:var(--mint);border-color:#98b49d}
+bdi,#title{overflow-wrap:anywhere}
+#roster span{flex-shrink:0}
+#search{margin-block:12px;width:100%}
+#clear,#remove{border:0;color:#983e2d;background:transparent;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+.stats{display:flex;gap:16px;flex-wrap:wrap;padding-block:18px;margin-block:16px;border-block:1px solid var(--line)}
+.stats div{flex:1 1 110px}
+.stats span{display:block;font-size:28px;font-weight:800}
+#next{padding:12px 16px;background:#edf4eb;border-radius:12px;margin-block:20px}
+.book{margin-block:17px}
+.track{height:10px;border-radius:6px;background:#e7ebe7;overflow:hidden;margin-block:6px}
+.track span{display:block;height:100%;background:#278065;border-radius:6px}
+.low .track span{background:#af7730}
+#history li{padding-block:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line)}
+#history{list-style:none;padding:0}
+#sheet{width:min(800px,96vw);max-height:94vh;max-height:94dvh;color:var(--ink)}
+#sheet::backdrop{background:#092821b8}
+.paper{outline:1px solid #bc9e67;outline-offset:-9px;border:3px double #8d692d;padding:32px 18px;color:var(--deep);text-align:center;margin-block:15px;background:#fffdf5}
+.paper svg{color:var(--gold)}
+.paper h2{font-size:clamp(32px,5vw,46px);color:var(--gold)}
+.paper strong{display:block;font-size:clamp(26px,4vw,38px);margin-block:12px;overflow-wrap:anywhere}
+.paper p{max-width:45ch;margin:10px auto;font-size:19px}
+.paper footer{display:flex;gap:18px;justify-content:space-around;flex-wrap:wrap;margin-top:34px}
+.paper footer span{border-top:1px solid #ad955d;padding:6px;min-width:130px}
+@media(max-width:780px){
+ #layout{grid-template-columns:minmax(0,1fr)}
+ #roster{max-height:225px}
+ #banner>svg{opacity:.16;max-width:68%}
+ #banner .row{max-width:100%}
+ #empty{display:block}
+ #empty svg{width:48px;height:48px}
+}
+@media(max-width:540px){
+ body{font-size:16px}
+ header .row{gap:6px}
+ header img{width:42px;height:36px}
+ header a,header strong{font-size:14px}
+ #banner .row button,.row input{width:100%}
+ #banner p{margin-bottom:14px}
+ main{padding-top:15px}
+ #sheet{padding:12px}
+ .paper p{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+ body{background:#fff}
+ body:has(#sheet[open])>header,body:has(#sheet[open])>main,#sheet>div:not(.paper){display:none!important}
+ #sheet[open]{position:static;display:block;width:auto;max-width:100%;height:auto;max-height:none;overflow:visible;border:0;padding:0;margin:0}
+ #sheet::backdrop{background:none}
+ .paper{min-height:158mm;padding:12mm;margin:0;break-inside:avoid}
+ .paper strong{font-size:32px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap row between">
+<div class="row"><img src="icons/org-logo.png" alt="" width="62" height="50"><strong>مكتبة الهدى والحكمة</strong></div>
+<a href="./">العودة للمكتبة <span aria-hidden="true">←</span></a>
+</div></header>
+<main class="wrap">
+<section id="banner" aria-labelledby="heading">
+<svg aria-hidden="true" viewBox="0 0 300 250" fill="none" stroke="currentColor">
+<defs><g id="flower"><path d="M0 -39 11 -26 28 -28 26 -11 39 0 26 11 28 28 11 26 0 39 -11 26 -28 28 -26 11 -39 0 -26 -11 -28 -28 -11 -26Z"/><path d="M0 -39 0 39M-39 0H39M-28 -28 28 28M-28 28 28 -28" opacity=".4"/></g></defs>
+<g opacity=".36"><use href="#flower" x="35" y="39"/><use href="#flower" x="35" y="118"/><use href="#flower" x="35" y="197"/><use href="#flower" x="115" y="39"/><use href="#flower" x="195" y="39"/><use href="#flower" x="275" y="39"/><use href="#flower" x="275" y="118"/><use href="#flower" x="275" y="197"/></g>
+<g stroke-width="2"><path d="M68 250V129Q68 73 155 39Q242 73 242 129V250" fill="#153e32"/><path d="M76 250V129Q76 79 155 48Q234 79 234 129V250"/><path d="M155 151Q128 131 100 135V192Q128 188 155 208Q182 188 210 192V135Q182 131 155 151V208" fill="#f9edce"/><path d="M93 145V200Q121 196 155 215Q189 196 217 200V145M110 151L143 160M110 163L143 172M200 151L167 160M200 163L167 172" stroke-linecap="round"/></g>
+<use href="#flower" transform="translate(155 102) scale(.6)"/>
+</svg>
+<h1 id="heading">لوحة المعلّمات</h1>
+<p>تابعي أداء الطالبات في الكتب الثلاثة، واختاري ما يحتاج إلى مراجعة، واطبعي شهادة تشجيع لكل طالبة.</p>
+<div class="row">
+<button id="pick">اختيار ملفات التقدّم</button>
+<input id="files" type="file" accept=".json,application/json" multiple hidden>
+<button id="local">عرض تقدّمي على هذا الجهاز</button>
+</div>
+</section>
+<details><summary>كيف أحصل على ملفات الطالبات؟</summary>
+<p>تفتح كل طالبة إعدادات المكتبة وتختار «تصدير نسخة احتياطية». بعد موافقتها، اختاري أحدث ملف لكل طالبة بصيغة JSON. استخدمي أسماء مميزة إن تشابهت الأسماء. لا تختاري ملف تقييمات الجولة.</p></details>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="empty"><svg width="68" height="68" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12Q15 8 24 15Q33 8 43 12V38Q33 34 24 41Q15 34 5 38ZM24 15V41M11 20L18 22M11 27L18 29M37 20L30 22M37 27L30 29"/></svg>
+<div><h2>ابدئي بسجلّ طالبة واحدة</h2><p>اختاري ملفًا واحدًا لعرض الإجابات الصحيحة والمحاولات في كل كتاب. أضيفي ملفات أخرى لتظهَر نتائج المجموعة. تبقى البيانات في هذه الصفحة فقط حتى إغلاقها أو تحديثها.</p></div></section>
+<div id="layout" hidden>
+<aside class="panel">
+<div class="row between"><h2>سجلّ الطالبات</h2><button id="clear">مسح القائمة</button></div>
+<input type="search" id="search" placeholder="بحث بالاسم" aria-label="بحث بالاسم" autocomplete="off" maxlength="80">
+<div id="roster" aria-label="اختيار سجلّ"></div>
+</aside>
+<section class="panel" id="report" aria-labelledby="title">
+<div class="row between"><h2 id="title" tabindex="-1"></h2><button id="remove" hidden>إزالة من القائمة</button></div>
+<p class="hint" id="source"></p>
+<div class="stats">
+<div>المحاولات<span id="attempts"></span></div>
+<div>الإجابات الصحيحة<span id="correct"></span></div>
+<div>الدقّة<span id="accuracy"></span></div>
+</div>
+<h3>الدقّة في كل كتاب</h3>
+<div id="books"></div>
+<p class="hint">تشمل المحاولات تكرار السؤال. تُحسب الدقّة بقسمة عدد الإجابات الصحيحة على مجموع المحاولات المسجّلة في الكتب.</p>
+<div id="next"></div>
+<div id="rounds" hidden><h3>آخر الجولات المحفوظة</h3><ul id="history"></ul></div>
+<div id="certTools" hidden><button id="certificate" class="primary">معاينة شهادة تشجيع</button></div>
+</section>
+</div>
+<p class="hint" style="margin-top:18px">تحليل محلي بلا رفع للملفات أو تعديل لسجلّ المكتبة. مسح القائمة لا يحذف الملفات الأصلية. أغلقي اللوحة عند الانتهاء على جهاز مشترك.</p>
+</main>
+<dialog id="sheet" aria-labelledby="certTitle">
+<div class="row between"><label for="recipient">الاسم على الشهادة</label><input id="recipient" type="text" autocomplete="off" maxlength="60"><button id="close">إغلاق</button></div>
+<div class="paper">
+<svg width="54" height="54" viewBox="0 0 84 84" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><use href="#flower" x="42" y="42"/><circle cx="42" cy="42" r="21" fill="#fffdf5"/><path d="M31 42L40 51L54 34" stroke-width="4"/></svg>
+<div>مكتبة جمعية الهدى والحكمة التعليمية</div>
+<h2 id="certTitle">شهادة تشجيع</h2>
+<p>بكل تقدير نُهدي هذه الشهادة إلى</p>
+<strong id="awardName" class="script"></strong>
+<p id="award"></p>
+<p class="script">بارك الله في علمكِ، وزادكِ حرصًا ومثابرة.</p>
+<footer><span id="date"></span><span>توقيع المعلّمة</span></footer>
+</div>
+<div class="row between"><small>شهادة تشجيعية مبنية على سجلّ الطالبة.</small><button class="primary" id="print">طباعة أو حفظ PDF</button></div>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const names = { tawheed:'كتاب التوحيد', usool:'الأصول الثلاثة', nawawi:'الأربعون النووية' };
+const keys = Object.keys(names);
+const format = new Intl.NumberFormat('ar-SA');
+const num = x => format.format(x);
+const date = x => new Date(x).toLocaleDateString('ar-SA-u-ca-gregory',{year:'numeric',month:'long',day:'numeric'});
+const clean = value => typeof value === 'string' ? value.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/\s+/g,' ').slice(0,60) : '';
+const label = (id,text) => { $(id).textContent = text; };
+const node = (type,text) => {const e=document.createElement(type);e.textContent=text;return e;};
+const pct = row => row.answered ? num(+(100*row.correct/row.answered).toFixed(1))+'٪' : '—';
+const record = x => x && typeof x==='object' && !Array.isArray(x);
+const count = n => Number.isSafeInteger(n) && n>=0 && n<=1e8;
+const rows = new Map();
+let selected='', busy=false, epoch=0;
+function normalize(input,local=false){
+  if(!record(input)||input.app!=='alhuda'||input.v!==1||!record(input.progress?.bookProgress))throw Error();
+  const p=input.progress, name=clean(input.name);
+  if(!name || !keys.some(k=>Object.hasOwn(p.bookProgress,k)))throw Error();
+  const books=keys.map(key=>{
+    const item=Object.hasOwn(p.bookProgress,key)?p.bookProgress[key]:{answered:0,correct:0};
+    if(!record(item)||!count(item.answered)||!count(item.correct)||item.correct>item.answered)throw Error();
+    return {key,answered:item.answered,correct:item.correct};
+  });
+  const history=[];
+  if(Array.isArray(p.gameHistory))for(const h of p.gameHistory.slice(0,8)){
+    if(!record(h)||(!keys.includes(h.book)&&h.book!=='merge3')||!count(h.total)||!h.total||!count(h.correct)||h.correct>h.total)continue;
+    history.push({book:h.book,correct:h.correct,total:h.total,training:!!h.training,at:typeof h.at==='string'?Date.parse(h.at):NaN});
+  }
+  return {name,books,history,local,at:typeof input.exportedAt==='string'?Date.parse(input.exportedAt):NaN};
+}
+function total(books){
+  return books.reduce((sum,b)=>({correct:sum.correct+b.correct,answered:sum.answered+b.answered}),{answered:0,correct:0});
+}
+function group(){
+  return keys.map((key,i)=>({key,...total(Array.from(rows.values(),r=>r.books[i]))}));
+}
+function add(row){
+  const key=row.name.toLowerCase();
+  if(rows.has(key)||rows.size>=100)return false;
+  rows.set(key,row);return true;
+}
+function choose(key,focus=false){
+  selected=key;
+  $('search').value='';
+  render();
+  if(focus)$('title').focus();
+}
+function roster(){
+  const root=$('roster'), query=clean($('search').value).toLowerCase();
+  root.replaceChildren();
+  function entry(key,name,value){
+    const b=node('button','');
+    b.append(node('bdi',name),node('span',value));
+    b.setAttribute('aria-pressed',String(selected===key));
+    b.onclick=()=>choose(key,true);
+    root.append(b);
+  }
+  entry('','المجموعة كاملة',num(rows.size));
+  for(const [key,row] of rows)if(key.includes(query))entry(key,row.name,pct(total(row.books)));
+  if(query&&root.childElementCount===1)root.append(node('p','لم يُعثر على اسم مطابق.'));
+}
+function render(){
+  $('layout').hidden=!rows.size;
+  $('empty').hidden=!!rows.size;
+  roster();
+  const row=rows.get(selected), books=row?row.books:group(), sum=total(books);
+  label('title',row?row.name:'أداء المجموعة');
+  label('source',!row?'يشمل الملخّص كل السجلّات المضافة. البحث يغيّر قائمة الأسماء فقط.':row.local?'من تقدّم هذا الجهاز':Number.isFinite(row.at)?'تاريخ تصدير الملف '+date(row.at):'من ملف تقدّم محلي');
+  $('remove').hidden=!row;
+  label('attempts',num(sum.answered));label('correct',num(sum.correct));label('accuracy',pct(sum));
+  $('books').replaceChildren();
+  for(const b of books){
+    const item=node('div',''),heading=node('div',''),track=node('div',''),fill=node('span','');
+    item.className='book'+(b.answered&&b.correct/b.answered<.7?' low':'');
+    heading.className='row between';
+    heading.append(node('strong',names[b.key]),node('bdi',pct(b)));
+    track.className='track';track.setAttribute('aria-hidden','true');
+    fill.style.width=(b.answered?100*b.correct/b.answered:0)+'%';track.append(fill);
+    item.append(heading,track,node('small',b.answered?'الصحيح '+num(b.correct)+' من '+num(b.answered):'لا توجد محاولات مسجّلة'));
+    $('books').append(item);
+  }
+  const focus=books.filter(b=>b.answered&&b.correct<b.answered).sort((a,b)=>a.correct/a.answered-b.correct/b.answered)[0];
+  const missing=books.find(b=>!b.answered);
+  label('next',focus?'اقترحي مراجعة «'+names[focus.key]+'» أولًا. سجّل أقل دقّة بين الكتب المجرّبة، بعدد أخطاء بلغ '+num(focus.answered-focus.correct)+'.':
+    missing?'اقترحي جولة قصيرة في «'+names[missing.key]+'» لبدء تسجيل المحاولات.':'كل المحاولات المسجّلة صحيحة. اقترحي جولة تجمع الكتب الثلاثة.');
+  $('history').replaceChildren();
+  $('rounds').hidden=!row?.history.length;
+  for(const h of row?.history||[]){
+    const li=node('li','');
+    li.append(node('span',(names[h.book]||'الكتب الثلاثة')+(h.training?' · تدريب':'')),node('bdi',num(h.correct)+' من '+num(h.total)),node('small',Number.isFinite(h.at)?date(h.at):''));
+    $('history').append(li);
+  }
+  $('certTools').hidden=!row||!sum.answered;
+}
+$('local').onclick=()=>{
+  try{
+    const progress=JSON.parse(localStorage.getItem('playerProgress')||'null');
+    const name=localStorage.getItem('savedName')||localStorage.getItem('alhudaPrimaryName')||'تقدّمي على الجهاز';
+    const row=normalize({app:'alhuda',v:1,progress,name},true);
+    if(!add(row)){label('notice','الاسم موجود أو القائمة ممتلئة. أزيلي السجلّ السابق قبل إضافة نسخة جديدة.');return;}
+    choose(row.name.toLowerCase());
+    label('notice','ظهر سجلّ هذا الجهاز. تأكدي من الاسم قبل طباعة الشهادة.');
+  }catch{label('notice','لم نجد سجلّ تقدّم للكتب على هذا الجهاز. اختاري ملفًا أو أكملي جولة من المكتبة.');}
+};
+$('pick').onclick=()=>$('files').click();
+$('files').onchange=async e=>{
+  const files=Array.from(e.target.files);e.target.value='';
+  if(!files.length||busy)return;
+  if(files.length>100){label('notice','اختاري مئة ملف أو أقل في المرة الواحدة.');return;}
+  const token=epoch;
+  busy=true;for(const id of ['pick','local','clear','remove'])$(id).disabled=true;
+  let added=0,skipped=0,invalid=0;
+  try{
+    for(const file of files){
+      try{
+        if(!file.size||file.size>2097152)throw Error();
+        const parsed=JSON.parse(await file.text());
+        if(token!==epoch)return;
+        if(add(normalize(parsed)))added++;else skipped++;
+      }catch{invalid++;}
+    }
+    if(token!==epoch)return;
+    choose(rows.size===1?rows.keys().next().value:'');
+    label('notice','السجلات المضافة '+num(added)+(skipped?' · أسماء مكررة أو تجاوز حدّ مئة سجلّ '+num(skipped)+'. أزيلي النسخة السابقة لإضافة ملف محدّث.':'')+(invalid?' · ملفات غير صالحة أو بلا اسم أو تتجاوز ٢ ميغابايت '+num(invalid):''));
+  }finally{
+    busy=false;for(const id of ['pick','local','clear','remove'])$(id).disabled=false;
+  }
+};
+$('search').oninput=roster;
+$('remove').onclick=()=>{if(selected&&confirm('إزالة سجلّ هذه الطالبة من العرض؟')){rows.delete(selected);choose('');label('notice','أُزيل السجلّ من العرض.');}};
+function reset(){
+  epoch++;
+  if($('sheet').open)$('sheet').close();
+  $('recipient').value='';label('awardName','');label('award','');
+  rows.clear();choose('');label('notice','');
+}
+$('clear').onclick=()=>{if(confirm('مسح القائمة من هذه الصفحة؟ تبقى الملفات الأصلية كما هي.'))reset();};
+window.addEventListener('pagehide',reset);
+function recipient(){
+  const name=clean($('recipient').value);
+  label('awardName',name);$('print').disabled=!name;
+}
+$('recipient').oninput=recipient;
+$('certificate').onclick=()=>{
+  const row=rows.get(selected);
+  if(!row)return;
+  const sum=total(row.books);
+  if(!sum.answered)return;
+  $('recipient').value=row.name;recipient();
+  label('award','تقديرًا لمثابرتها في تدريبات المكتبة. بلغ عدد محاولاتها '+num(sum.answered)+'، منها '+num(sum.correct)+' إجابات صحيحة.');
+  label('date',date(Date.now()));
+  $('sheet').showModal();
+};
+$('close').onclick=()=>$('sheet').close();
+$('sheet').onclose=()=>{$('recipient').value='';label('awardName','');label('award','');};
+$('print').onclick=()=>{if(clean($('recipient').value))window.print();};
+</script>
+</body>
+</html>
