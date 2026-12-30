@@ -25,7 +25,20 @@ async function getVerse(request) {
 
 // Every browser request stays inside this isolated test. No synthesis, remote login or cloud writes.
 test.beforeEach(async ({page, baseURL}) => {
+  page.on('pageerror', error => console.log('Browser exception:',error.message));
+  page.on('console', msg=>{ if (/^(media|speakQuestion|quran|tts|device|webkit)/i.test(msg.text())) console.log(msg.text().slice(0,260)); });
   await page.addInitScript(() => {
+    console.log('WebKit codecs',new Audio().canPlayType('audio/mpeg'),new Audio().canPlayType('audio/wav'));
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){
+      const src=this.src.split(':')[0];
+      this.addEventListener('error',()=>console.log('media error',src,this.error?.code,this.error?.message),{once:true});
+      this.addEventListener('ended',()=>console.log('media ended',src,this.currentTime,this.duration),{once:true});
+      const p=play.apply(this,arguments);
+      p.catch(e=>console.log('media rejection',src,e.name,e.message,this.error?.message));
+      return p;
+    };
+
     for (const key of ['alhudaTutorialV2','gameTutorialDone','demoDone','onboardingDone']) localStorage.setItem(key, '1');
     localStorage.setItem('voiceOn', 'false');
     localStorage.setItem('voiceReadAnswers', 'true');
@@ -34,6 +47,7 @@ test.beforeEach(async ({page, baseURL}) => {
   await page.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
+    if (['data:', 'blob:'].includes(url.protocol)) return route.continue();
     if (url.origin !== baseURL) return route.abort();
     if (url.pathname === '/api/tts-status') {
       return route.fulfill({json: {ok:true, provider:'fish', skipBakedTts:true, bakedTtsOnly:false}});
@@ -87,7 +101,8 @@ test('a tap plays the question, Hudhaify 51:56, then four visible answers and th
   for (const button of [question, options]) {
     await expect(button).toBeVisible();
     const box = await button.boundingBox();
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    // WebKit can report fractional pixel noise (43.99998474 for a 44px box).
+    expect(Math.round(Math.min(box.width, box.height)*100)/100).toBeGreaterThanOrEqual(44);
   }
   await question.tap();
   await expect(question).toHaveAttribute('aria-busy', 'true');
@@ -169,6 +184,7 @@ test('device check uses recorded audio, reports six natural endings, and stops o
     player.addEventListener('ended', () => window.finished.push(player.currentTime));
   });
   await play.tap();
+  console.log('device status',await page.locator('#status').textContent(),await page.locator('#player').evaluate(p=>({error:p.error?.message,paused:p.paused,ready:p.readyState})));
   await expect(page.locator('#tracks [data-state=playing]')).toHaveCount(1);
   await play.tap();
   await expect(page.locator('#status')).toContainText('أوقفت الاختبار');

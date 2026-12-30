@@ -24,7 +24,7 @@
     "bake:tts:sample": "node scripts/bake_tts_audio.mjs --provider fish --limit 10",
     "lighthouse": "npx lighthouse https://alhuda-zi6bbd.cranl.net --only-categories=performance,accessibility,best-practices --chrome-flags='--headless' --output=json --output-path=./lighthouse-report.json",
     "test:apple": "playwright test --config playwright.apple.config.js",
-    "posttest:smoke": "if [ \"$GITHUB_ACTIONS\" = \"true\" ]; then playwright install --with-deps webkit && npm run test:apple; fi"
+    "pretest:smoke": "if [ \"$GITHUB_ACTIONS\" = \"true\" ]; then bash scripts/ci-webkit.sh; fi"
   },
   "dependencies": {
     "express": "^4.22.2"
