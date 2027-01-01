@@ -815,6 +815,15 @@ display()
 <script src="games.js?v=1" defer></script>
 <script defer>
 document.addEventListener('DOMContentLoaded', () => {
+  const logoutKey='hudaLoggedOut';
+  window.addEventListener('huda-logout',()=>{
+    try { localStorage.setItem(logoutKey,'1'); } catch {}
+  });
+  new MutationObserver(()=>{
+    if (state.user && document.getElementById('welcome').classList.contains('active')) {
+      try { localStorage.removeItem(logoutKey); } catch {}
+    }
+  }).observe(document.getElementById('welcome'),{attributes:true,attributeFilter:['class']});
   (async function boot() {
     updateBismillahPadding();
     window.addEventListener('resize', updateBismillahPadding, { passive: true });
@@ -830,6 +839,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-levels-preview')?.addEventListener('click', () => showLevelsPreview());
     document.getElementById('btn-leaderboard-preview')?.addEventListener('click', () => showLeaderboard());
     try {
+      if (localStorage.getItem(logoutKey)) {
+        show('login-screen');
+        updateTopbarStats();
+        updateLoginQuestionHint();
+        return;
+      }
       if (await tryRestoreGameSession()) return;
       if (await restoreSession()) return;
     } catch (e) {

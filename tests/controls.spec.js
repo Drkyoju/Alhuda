@@ -49,6 +49,9 @@ for (const width of [390,1440])test.describe('Controls '+width,()=>{
     await page.click('#profile-content [onclick="wipeMyProgress()"]');
     await page.click('#profile-content [onclick="logout()"]');
     await expect(L('#login-screen.active')).toBeVisible();
+    await page.reload();
+    await expect(L('#app-loading')).toBeHidden({timeout:30000});
+    await expect(L('#login-screen.active')).toBeVisible();
     await page.click('#login-screen [onclick="switchLoginName()"]');
     await expect(L('#login-name')).toHaveValue('');
     expect(await page.evaluate(()=>window.errors)).toEqual([]);
@@ -90,6 +93,7 @@ for (const width of [390,1440])test.describe('Controls '+width,()=>{
       await page.click('#'+k);
     }
     await expect(L('#review-progress')).toContainText('1 من 2');
+    await page.click('details:has(#study-save) > summary');
     const dl=page.waitForEvent('download');
     await page.click('#study-save');
     const path=await (await dl).path();
@@ -114,6 +118,8 @@ for (const width of [390,1440])test.describe('Controls '+width,()=>{
     const result=await page.evaluate(async()=>{
       const qs=getAllQuestions('merge3'),ids=new Set();
       Object.assign(state,{questions:qs,total:qs.length,qFrom:1,level:'all',idx:0,answerLog:[],gameEnded:false,gameEnding:false});
+      trainingMode=true;
+      state.user=null;
       show('game');
       let answers=0,iterations=0,overflows=[];
       for(let i=0;i<qs.length;i++){
@@ -126,6 +132,12 @@ for (const width of [390,1440])test.describe('Controls '+width,()=>{
         for(const b of buttons){
           if(!b.textContent.trim()||b.disabled||!b.getBoundingClientRect().width)throw Error('Missing control '+i);
           if(b.scrollWidth>b.clientWidth+2)overflows.push(i);
+          state.answered=false;
+          for(const other of buttons) other.disabled=false;
+          b.click();
+          const result=state.answerLog[i];
+          if(!state.answered||result?.isOk!==(b.dataset.correct==='1')||result.picked!==b.textContent||buttons.some(x=>!x.disabled))throw Error('Wrong feedback '+i);
+          for(const other of buttons) other.disabled=false;
           answers++;
         }
         if(i%25===0)await new Promise(r=>setTimeout(r,0));
