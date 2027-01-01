@@ -738,6 +738,7 @@ app.use(express.static(ROOT, {
       'lemma-tts-clips.js',
       'fish-audio-tts.js',
       'app.js',
+      'platform.js',
       // CSS also needs revalidation — Bunny ignores ?v= and was sticky-HITting styles.
       'styles.css',
       'kids-ui.css',

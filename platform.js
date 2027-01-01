@@ -48,6 +48,7 @@
   // startMistakeReview / startExamReview / startHomework.
   function resetGameState(book) {
     state.idx = 0;
+    state.qFrom = 1;
     state.score = 0;
     state.hearts = 5;
     state.streak = 0;
@@ -195,7 +196,7 @@
       p.bookProgress[b].correct += cSlice;
     }
     saveProgressExt(p);
-    if (!state.user) return;
+    if (!state.user || String(state.user.id).startsWith('local-')) return;
     for (const b of books) {
       if (!BOOK_KEYS.includes(b)) continue;
       const row = p.bookProgress[b];

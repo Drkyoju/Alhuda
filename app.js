@@ -593,9 +593,9 @@ function scheduleTierProgressCloudPush() {
 }
 
 async function pushTierProgressToCloud() {
-  if (!state.user) return;
+  if (!state.user?.id || String(state.user.id).startsWith('local-')) return false;
   const client = typeof getDb === 'function' ? getDb() : null;
-  if (!client?.auth?.updateUser) return;
+  if (!client?.auth?.updateUser) return false;
   const p = ensureProgress();
   const backup = {
     stageProgress: p.stageProgress || {},
@@ -627,8 +627,10 @@ async function pushTierProgressToCloud() {
       },
     });
     if (error) console.warn('tier cloud push:', error.message);
+    return !error;
   } catch (e) {
     console.warn('tier cloud push:', e);
+    return false;
   }
 }
 
@@ -688,13 +690,14 @@ function mergeRemoteBackup(remote) {
   return changed;
 }
 
-async function pullTierProgressFromCloud() {
-  if (!state.user) return false;
+async function pullTierProgressFromCloud(manual = false) {
+  const owner = state.user;
+  if (!owner?.id || String(owner.id).startsWith('local-')) return null;
   const client = typeof getDb === 'function' ? getDb() : null;
-  if (!client?.auth?.getUser) return false;
+  if (!client?.auth?.getUser) return null;
   try {
     const { data, error } = await client.auth.getUser();
-    if (error) return false;
+    if (error || owner !== state.user || data?.user?.id !== owner.id) return null;
     const remoteBackup = data?.user?.user_metadata?.alhuda_backup_v1;
     const remoteTier = data?.user?.user_metadata?.alhuda_tier_v1;
     let changed = false;
@@ -707,11 +710,11 @@ async function pullTierProgressFromCloud() {
       if (window.AlhudaPlatform?.onWelcomeHome) AlhudaPlatform.onWelcomeHome();
     }
     // Always push merged local∪remote so the other device gets newer local solves.
-    scheduleTierProgressCloudPush();
+    if (!manual) scheduleTierProgressCloudPush();
     return changed;
   } catch (e) {
     console.warn('tier cloud pull:', e);
-    return false;
+    return null;
   }
 }
 
@@ -1310,8 +1313,15 @@ async function syncProgressAcrossDevices() {
     return;
   }
   if (typeof showToast === 'function') showToast('جاري مزامنة التقدّم…', 'ok');
-  const changed = await pullTierProgressFromCloud();
-  await pushTierProgressToCloud();
+  const owner = state.user;
+  const changed = await pullTierProgressFromCloud(true);
+  if (owner !== state.user) return;
+  const uploaded = changed !== null && await pushTierProgressToCloud();
+  if (owner !== state.user) return;
+  if (!uploaded) {
+    showAlert('تقدّمك محفوظ على هذا الجهاز. لم تتم المزامنة السحابية، تحقّقي من الاتصال وتسجيل الدخول.');
+    return;
+  }
   updateLevelCounts();
   updateWelcomeGamification();
   if (typeof updateStagePickerUI === 'function') updateStagePickerUI();
@@ -7567,13 +7577,13 @@ function getQuestionsForGame() {
   fromEl.value = from;
   toEl.value = to;
   let slice = pool.slice(from - 1, to);
-  if (state.bankVersion > 0) {
+  if (!state.useManualRange && state.bankVersion > 0) {
     const seed = (state.book === 'tawheed' ? 1 : state.book === 'usool' ? 2 : state.book === 'nawawi' ? 4 : 7) * 10000 + from * 100 + state.bankVersion;
     slice = seededShuffle(slice, seed);
   }
-  // Respect solved questions for «الكل» and manual range (same as tier path).
+  // An explicit range should always include the requested questions, even after an earlier attempt.
   // Listen-through keeps the full selection so the bank is not cut mid-way.
-  if (!state.homeworkId && !trainingMode && !state.stageReviewMode && !isListenThroughMode()) {
+  if (!state.useManualRange && !state.homeworkId && !trainingMode && !state.stageReviewMode && !isListenThroughMode()) {
     const solved = getSolvedIdSet(state.book);
     if (solved.size) {
       const filtered = slice.filter((q) => !solved.has(q.id));
@@ -7742,7 +7752,10 @@ function goHome() {
 
 function logout() {
   window.dispatchEvent(new Event('huda-logout'));
-  void db.auth.signOut().catch(() => {});
+  clearTimeout(tierCloudPushTimer);
+  try { void getDb()?.auth?.signOut()?.catch(() => {}); } catch { /* Local logout still works offline. */ }
+  stopSpeaking();
+  clearQuestionTimer();
   state.user = null; state.userType = ''; state.userName = '';
   state.homeworkId = null;
   trainingMode = false;
@@ -8035,13 +8048,13 @@ function startGame() {
   }
   // Ensure full iʿrāb map is loading before first question speech.
   void ensureSpeechMapsLoaded();
+  const custom = state.customRound;
   state.questions = getQuestionsForGame();
   state.customRound = false;
   state.customQuestions = null;
   if (state.questions.length === 0) { showAlert('لا توجد أسئلة لهذا الاختيار.'); return; }
-  if (!state.useManualRange && !state.homeworkId) {
-    // qFrom set by getQuestionsForStageGame
-  } else {
+  if (custom) state.qFrom = 1;
+  else if (state.useManualRange || state.homeworkId || state.level === 'all' || trainingMode) {
     state.qFrom = parseInt(document.getElementById('q-from-input')?.value, 10) || 1;
   }
   if (typeof trackEvent === 'function') trackEvent('game_start', { book: state.book, level: state.level, training: trainingMode, stage: state.activeStageNum, review: state.stageReviewMode });
@@ -8170,7 +8183,7 @@ function renderQ() {
   const stagePrefix = (!state.homeworkId && !state.useManualRange && LEVEL_FLOW.includes(state.level))
     ? `${LEVEL_LABELS_AR[state.level] || ''} — `
     : '';
-  const qBase = Number.isFinite(Number(state.qFrom)) ? Number(state.qFrom) : 1;
+  const qBase = Math.max(1, Number(state.qFrom) || 1);
   const qIdx = Number.isFinite(Number(state.idx)) ? Number(state.idx) : 0;
   const qTotal = Math.max(1, Number(state.total) || state.questions?.length || 1);
   document.getElementById('q-num').textContent =
@@ -8303,7 +8316,7 @@ function prevQ() {
 }
 
 function nextQ() {
-  if (state.gameEnding || state.gameEnded) return;
+  if (state.gameEnding || state.gameEnded || !state.answered) return;
   stopSpeaking();
   updateFeedbackSpeakBtn(false);
   updateInRoundReviewBtn(false);
@@ -8342,8 +8355,9 @@ function pick(btn, isOk) {
     btn.classList.add('correct');
     btn.setAttribute('aria-pressed', 'true');
     selfBox.style.display = 'none';
+    state.correct++;
     if (!trainingMode) {
-      state.streak++; state.correct++;
+      state.streak++;
       markQuestionSolvedInStage(q?.id);
       const pts = 10 + Math.min(state.streak * 2, 20);
       state.score += pts;
@@ -8369,11 +8383,10 @@ function pick(btn, isOk) {
     btn.classList.add('wrong');
     btn.setAttribute('aria-pressed', 'true');
     const picked = pickedText;
+    state.wrongLog.push({ q, index: state.idx, picked });
+    state.wrong++;
     if (!trainingMode) {
-      state.wrongLog.push({ q, index: state.idx, picked });
-    }
-    if (!trainingMode) {
-      state.streak = 0; state.wrong++;
+      state.streak = 0;
       if (HEARTS_ENABLED) {
         state.hearts--;
         renderHearts();
@@ -8407,7 +8420,7 @@ function pick(btn, isOk) {
       selfBox.style.display = 'none';
       mountAnswerFeedback(q, buildAnswerFeedbackHtml(q, false, picked));
     }
-    document.getElementById('show-answer-btn').style.display = trainingMode ? 'block' : 'none';
+    document.getElementById('show-answer-btn').style.display = 'none';
     setFeedbackPanelOpen(true);
     setFeedbackContinueVisible(true);
     state.lastFeedbackWrong = picked;
@@ -8506,6 +8519,8 @@ function revealAnswer() {
   if (!trainingMode) return;
   const q = state.questions[state.idx];
   if (q) highlightCorrectAnswer(q);
+  const selfBox = document.getElementById('fb-self-correct');
+  if (selfBox) selfBox.style.display = 'none';
   const expEl = document.getElementById('fb-exp');
   if (q?.exp || q?.quote || q?.page) {
     mountAnswerFeedback(q, buildAnswerFeedbackHtml(q, false));
@@ -8798,6 +8813,10 @@ function launchConfetti() {
 }
 
 function toggleTrainingMode() {
+  if (document.getElementById('game')?.classList.contains('active')) {
+    showAlert('غيّري وضع التدريب من الرئيسية قبل بدء الجولة حتى تبقى النتيجة دقيقة.');
+    return;
+  }
   trainingMode = !trainingMode;
   document.getElementById('training-btn').textContent = trainingMode ? '🏋️ تدريب (مفعل ✓)' : '🏋️ وضع التدريب';
   if (trainingMode) document.getElementById('training-btn').classList.add('btn-green');
@@ -8924,7 +8943,9 @@ function aggregateTotalPoints(scores) {
 async function fetchNameMap(userIds) {
   if (!userIds.length) return {};
   const ids = [...new Set(userIds)].slice(0, 80);
-  const { data: profiles } = await db.from('profiles').select('id,name').in('id', ids);
+  let profiles;
+  try { ({data:profiles} = await db.from('profiles').select('id,name').in('id', ids)); }
+  catch { return {}; }
   return Object.fromEntries((profiles || []).map(p => [p.id, p.name]));
 }
 
@@ -9047,8 +9068,17 @@ async function showProfile() {
   const p = ensureProgress();
   const info = getLevelInfo(p.xp || 0);
   let totalGames = p.totalGames || 0, bestScore = p.bestScore || 0, totalCorrect = p.totalCorrect || 0;
-  if (state.user) {
-    const { data } = await db.from('scores').select('score,correct,total').eq('user_id', state.user.id);
+  const owner = state.user;
+  if (getDb() && !String(owner.id).startsWith('local-')) {
+    let data;
+    try {
+      const result = await Promise.race([
+        db.from('scores').select('score,correct,total').eq('user_id', owner.id),
+        new Promise(resolve => setTimeout(() => resolve(null), 4000)),
+      ]);
+      data = result?.data;
+    } catch { /* Show local totals while disconnected. */ }
+    if (owner !== state.user) return;
     if (data?.length) {
       totalGames = Math.max(totalGames, data.length);
       bestScore = Math.max(bestScore, ...data.map(s => s.score));

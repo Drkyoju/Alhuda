@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "playwright test",
-    "test:smoke": "node --test tests/classroom.test.mjs && playwright test tests/smoke.spec.js tests/library.spec.js tests/mobile.spec.js tests/ipad.spec.js tests/games.spec.js tests/review.spec.js tests/classroom.spec.js",
+    "test:smoke": "node --test tests/classroom.test.mjs && playwright test tests/smoke.spec.js tests/library.spec.js tests/mobile.spec.js tests/ipad.spec.js tests/games.spec.js tests/review.spec.js tests/classroom.spec.js tests/controls.spec.js",
     "test:mobile": "playwright test tests/mobile.spec.js",
     "test:ipad": "playwright test tests/ipad.spec.js",
     "test:a11y": "playwright test tests/a11y.spec.js",
@@ -24,7 +24,7 @@
     "bake:tts:sample": "node scripts/bake_tts_audio.mjs --provider fish --limit 10",
     "lighthouse": "npx lighthouse https://alhuda-zi6bbd.cranl.net --only-categories=performance,accessibility,best-practices --chrome-flags='--headless' --output=json --output-path=./lighthouse-report.json",
     "test:apple": "playwright test --config playwright.apple.config.js",
-    "pretest:smoke": "if [ \"$GITHUB_ACTIONS\" = \"true\" ]; then bash scripts/ci-webkit.sh; fi"
+    "posttest:smoke": "if [ \"$GITHUB_ACTIONS\" = \"true\" ]; then bash scripts/ci-webkit.sh; fi"
   },
   "dependencies": {
     "express": "^4.22.2"

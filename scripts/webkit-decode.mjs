@@ -71,7 +71,7 @@ const inventory = process.argv.includes('--inventory');
 const browser = inventory ? null : await require('playwright').webkit.launch();
 try {
   const page = await browser?.newPage();
-  if (page) await page.evaluate(() => {window.decoder = new OfflineAudioContext(1, 1, 24000);});
+  if (page) await page.evaluate(() => {window.decoder = new OfflineAudioContext(1, 1, 24000); window.library = new Map();});
   const items = [...files.values()];
   for (let i=0; i<items.length; i+=10) {
     const batch = [];
@@ -95,6 +95,7 @@ try {
             const audio = await window.decoder.decodeAudioData(bytes.buffer);
             if (!(audio.duration > 0.2)) throw Error('Unexpected duration ' + audio.duration);
             if (!audio.getChannelData(0).some(v => Math.abs(v)>0.01)) throw Error('Silent recording');
+            window.library.set(label,audio);
             out.push({label,seconds:audio.duration});
           } catch (e) {out.push({label,error:e.name+' '+e.message});}
         }
@@ -106,6 +107,40 @@ try {
       }
     }
     if ((i+10) % 250 === 0) console.log('Checked', i+10, 'failures', errors.length);
+  }
+  if (page && !errors.length) {
+    const sequence = questions.map(q => [q.speech?.[0]||q.question,...q.verses,...q.answers.map((a,i)=>q.speech?.[i+1]||a)].map((t,i)=>{
+      const key=i>0 && i<=q.verses.length?'verse|'+t:(i?1.12:1.08)+'|'+t.normalize('NFC').trim().replace(/\s+/gu,' ');
+      return files.get(key).label;
+    }));
+    let played=0;
+    for (let i=0;i<sequence.length;i+=20) {
+      played+=await page.evaluate(async rows=>{
+        let count=0;
+        for (const row of rows) {
+          const clips=row.map(k=>window.library.get(k));
+          const length=clips.reduce((n,c)=>n+c.length,0);
+          const ctx=new OfflineAudioContext(1,length,24000);
+          let offset=0;
+          for(const clip of clips) {
+            const source=ctx.createBufferSource();
+            source.buffer=clip;source.connect(ctx.destination);
+            source.start(offset/24000);offset+=clip.length;
+          }
+          const result=await ctx.startRendering();
+          if(result.length!==length)throw Error('Truncated question '+row[0]);
+          offset=0;
+          for(const clip of clips){
+            const samples=result.getChannelData(0).subarray(offset,offset+clip.length);
+            if(!samples.some(x=>Math.abs(x)>.005))throw Error('Empty interval '+row[0]);
+            offset+=clip.length;count++;
+          }
+        }
+        return count;
+      },sequence.slice(i,i+20));
+    }
+    assert.equal(played,fields);
+    console.log('Sequential offline renders',sequence.length,'questions',played,'segments');
   }
 } finally {
   await browser?.close();

@@ -159,7 +159,10 @@ body.login-mode #login-screen .login-hero{border-radius:18px 18px 4px 4px!import
   <div class="settings-overlay" id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true" onclick="if(event.target===this)toggleSettings()">
     <div class="settings-sheet">
       <div class="sheet-handle"></div>
-      <h3 id="settings-title">الإعدادات</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <h3 id="settings-title">الإعدادات</h3>
+        <button type="button" id="settings-done" onclick="toggleSettings()" class="btn btn-white" style="min-height:44px">إغلاق الإعدادات</button>
+      </div>
       <div class="setting-row setting-font-presets">
         <span>🔤</span>
         <span>حجم الخط</span>
@@ -790,23 +793,23 @@ display()
   </div>
 
 <script src="citation-canonical-v338.js?v=385"></script>
-  <script src="lesson-revisions.js?v=396"></script>
-  <script src="lesson-verses.js?v=396"></script>
-  <script src="question-verse-map.js?v=396"></script>
+  <script src="lesson-revisions.js?v=397"></script>
+  <script src="lesson-verses.js?v=397"></script>
+  <script src="question-verse-map.js?v=397"></script>
   <script src="ayah-snippet-map.js?v=385"></script>
   <script src="speech-pronunciation-lexicon.js?v=25"></script>
   <script src="allah-irab.browser.js?v=364"></script>
   <script src="baked-tts.browser.js?v=2"></script>
-  <script src="speech-diacritics-core.js?v=396"></script>
-  <script src="speech-diacritics-map.js?v=396" defer></script>
+  <script src="speech-diacritics-core.js?v=397"></script>
+  <script src="speech-diacritics-map.js?v=397" defer></script>
   <script src="questions-bank-v311.js?v=385"></script>
-  <script src="questions-delta.js?v=396"></script>
-  <script src="alhuda-assets.js?v=396"></script>
+  <script src="questions-delta.js?v=397"></script>
+  <script src="alhuda-assets.js?v=397"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="app.js?v=354" defer></script>
+  <script src="app.js?v=355" defer></script>
 <script src="auth.js?v=16" defer></script>
 <script src="enhancements.js?v=18" defer></script>
-<script src="platform.js?v=25" defer></script>
+<script src="platform.js?v=26" defer></script>
 <script src="joy.js?v=1" defer></script>
 <script src="classroom.js?v=1" defer></script>
 <script src="games.js?v=1" defer></script>
