@@ -124,6 +124,7 @@ for (const width of [390,1440])test.describe('Controls '+width,()=>{
       let answers=0,iterations=0,overflows=[];
       for(let i=0;i<qs.length;i++){
         state.idx=i;
+        state.wrongLog=[];
         renderQ();
         const buttons=[...document.querySelectorAll('#ans-grid .ans-btn')];
         const q=qs[i];
@@ -133,6 +134,11 @@ for (const width of [390,1440])test.describe('Controls '+width,()=>{
           if(!b.textContent.trim()||b.disabled||!b.getBoundingClientRect().width)throw Error('Missing control '+i);
           if(b.scrollWidth>b.clientWidth+2)overflows.push(i);
           state.answered=false;
+          state.wrongLog=[];
+          for(const other of buttons){
+            other.classList.remove('correct','wrong');
+            other.setAttribute('aria-pressed','false');
+          }
           for(const other of buttons) other.disabled=false;
           b.click();
           const result=state.answerLog[i];

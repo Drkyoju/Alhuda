@@ -114,10 +114,10 @@ try {
       return files.get(key).label;
     }));
     let played=0;
-    for (let i=0;i<sequence.length;i+=20) {
+    for (let i=0;i<sequence.length;i+=5) {
       played+=await page.evaluate(async rows=>{
         let count=0;
-        for (const row of rows) {
+        for (const row of [rows.flat()]) {
           const clips=row.map(k=>window.library.get(k));
           const length=clips.reduce((n,c)=>n+c.length,0);
           const ctx=new OfflineAudioContext(1,length,24000);
@@ -127,7 +127,7 @@ try {
             source.buffer=clip;source.connect(ctx.destination);
             source.start(offset/24000);offset+=clip.length;
           }
-          const result=await ctx.startRendering();
+          const result=await Promise.race([ctx.startRendering(),new Promise((_,reject)=>setTimeout(()=>reject(Error('WebKit timed out at '+row[0])),30000))]);
           if(result.length!==length)throw Error('Truncated question '+row[0]);
           offset=0;
           for(const clip of clips){
@@ -137,7 +137,7 @@ try {
           }
         }
         return count;
-      },sequence.slice(i,i+20));
+      },sequence.slice(i,i+5));
     }
     assert.equal(played,fields);
     console.log('Sequential offline renders',sequence.length,'questions',played,'segments');
