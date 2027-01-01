@@ -15,6 +15,19 @@ const enforceNewVoice = process.env.GITHUB_EVENT_NAME !== 'pull_request';
 const runLive = !!LIVE && process.env.SKIP_LIVE_API !== '1';
 const base = LIVE.replace(/\/$/, '');
 
+// CranL may switch containers after the deployment trigger returns.
+test.beforeAll(async ({request}, info) => {
+  if (!runLive || !process.env.GITHUB_ACTIONS) return;
+  info.setTimeout(200000);
+  await expect.poll(async()=>{
+    try {
+      const res=await request.get(base+'/api/tts-status',{timeout:8000});
+      console.log('CranL readiness',res.status());
+      return res.ok() && (await res.json()).ok===true;
+    } catch(e) {console.warn('Readiness probe failed',e.name);return false;}
+  },{timeout:180000,intervals:[3000,5000,10000]}).toBe(true);
+});
+
 test.describe('Live deploy APIs', () => {
   test.skip(!runLive, 'Set LIVE_API_BASE (or use cranl.net BASE_URL)');
 
